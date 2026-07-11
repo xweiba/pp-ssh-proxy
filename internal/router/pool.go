@@ -57,10 +57,19 @@ func (d *SingBoxUpstream) Dial(network, addr string) (net.Conn, error) {
 	if err != nil { return nil, err }
 	
 	// SOCKS5: VER=5, NMETHODS=1, METHOD=0x00 (no auth)
-	conn.Write([]byte{0x05, 0x01, 0x00})
+	conn.Write([]byte{0x05, 0x01, 0x02}) // no auth + user/pass methods
 	resp := make([]byte, 2)
 	if _, err := io.ReadFull(conn, resp); err != nil { conn.Close(); return nil, err }
-	if resp[0] != 0x05 || resp[1] != 0x00 { conn.Close(); return nil, fmt.Errorf("socks5 handshake failed") }
+	if resp[0] != 0x05 { conn.Close(); return nil, fmt.Errorf("socks5 bad version") }
+	if resp[1] == 0x02 {
+		// Send user/pass auth
+		auth := []byte{0x01, 5, 'p','r','o','x','y', 5, 'p','r','o','x','y'}
+		conn.Write(auth)
+		authResp := make([]byte, 2)
+		io.ReadFull(conn, authResp)
+	} else if resp[1] != 0x00 {
+		conn.Close(); return nil, fmt.Errorf("socks5 handshake: %d", resp[1])
+	}
 	
 	// SOCKS5 CONNECT request
 	host, portStr, _ := net.SplitHostPort(addr)
