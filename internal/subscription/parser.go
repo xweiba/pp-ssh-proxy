@@ -29,7 +29,9 @@ type Node struct {
 	Network  string `json:"network,omitempty"`  // ws, tcp, grpc
 	Path     string `json:"path,omitempty"`     // ws path
 	Flow     string `json:"flow,omitempty"`
-	Host     string `json:"hostHeader,omitempty"` // ws host header
+	Host           string `json:"hostHeader,omitempty"`
+	RealityPubKey  string `json:"realityPubKey,omitempty"`
+	RealityShortID string `json:"realityShortId,omitempty"`
 	TLS      bool   `json:"tls,omitempty"`
 	SkipCert bool   `json:"skipCertVerify,omitempty"`
 }
@@ -147,8 +149,8 @@ type clashProxy struct {
 	SkipCert bool   `yaml:"skip-cert-verify"`
 	SNI        string `yaml:"sni"`
 	ServerName string `yaml:"servername"`
-	Flow     string `yaml:"flow"`
-	// RealityOpts removed - YAML inline maps not supported
+	Flow        string            `yaml:"flow"`
+	RealityOpts map[string]string `yaml:"reality-opts"`
 }
 
 func parseClashProxies(nodes []yaml.Node) []*models.Server {
@@ -202,6 +204,10 @@ func parseClashProxies(nodes []yaml.Node) []*models.Server {
 			node.Host = cp.ServerName
 			if node.Host == "" { node.Host = cp.SNI }
 			node.TLS = cp.TLS
+			if cp.RealityOpts != nil {
+				node.RealityPubKey = cp.RealityOpts["public-key"]
+				node.RealityShortID = cp.RealityOpts["short-id"]
+			}
 		case "trojan":
 			node.Type = "trojan"
 			node.Password = cp.Password
@@ -486,6 +492,8 @@ func nodeToServer(n Node) *models.Server {
 		HostHeader: n.Host,
 		TLS:       n.TLS,
 		SkipCert:  n.SkipCert,
+		RealityPubKey:  n.RealityPubKey,
+		RealityShortID: n.RealityShortID,
 		CreatedAt: now,
 		UpdatedAt: now,
 	}

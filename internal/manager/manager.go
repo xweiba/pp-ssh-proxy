@@ -61,6 +61,7 @@ func (pm *ProxyManager) Start(proxyCfg *models.ProxyConfig, cfg *models.ConfigFi
 				Protocol: s.Protocol, Address: s.Host, Port: s.Port,
 				UUID: s.Password, Password: s.Password, Flow: s.Method,
 				SNI: s.HostHeader, Network: s.Network, Path: s.Path,
+				RealityPubKey: s.RealityPubKey, RealityShortID: s.RealityShortID,
 			})
 		}
 	}

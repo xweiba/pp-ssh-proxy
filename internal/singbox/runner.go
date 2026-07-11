@@ -12,9 +12,10 @@ import (
 )
 
 var (
-	cmd    *exec.Cmd
-	port   = 1090
-	mu     sync.Mutex
+	cmd     *exec.Cmd
+	port    = 1090
+	mu      sync.Mutex
+	tmpFile string
 )
 
 type NodeConfig struct {
@@ -27,12 +28,16 @@ type NodeConfig struct {
 	SNI      string
 	Network  string
 	Path     string
+	RealityPubKey  string
+	RealityShortID string
 }
 
 func Start(nodes []NodeConfig) error {
 	mu.Lock()
 	defer mu.Unlock()
-	if cmd != nil { return nil }
+
+	// Kill existing if running
+	stopLocked()
 
 	p, err := findPort(1090)
 	if err != nil { return err }
@@ -40,13 +45,14 @@ func Start(nodes []NodeConfig) error {
 
 	cfg := buildConfig(port, nodes)
 	data, _ := json.MarshalIndent(cfg, "", "  ")
-	
-	tmpFile, err := os.CreateTemp("", "sing-box-*.json")
-	if err != nil { return err }
-	tmpFile.Write(data)
-	tmpFile.Close()
 
-	cmd = exec.Command("sing-box", "run", "-c", tmpFile.Name())
+	f, err := os.CreateTemp("", "pp-singbox-*.json")
+	if err != nil { return err }
+	f.Write(data)
+	f.Close()
+	tmpFile = f.Name()
+
+	cmd = exec.Command("sing-box", "run", "-c", tmpFile, "--disable-color")
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {
@@ -54,31 +60,45 @@ func Start(nodes []NodeConfig) error {
 		return fmt.Errorf("sing-box start: %w", err)
 	}
 
-	// Wait for it to be ready
-	for i := 0; i < 20; i++ {
-		conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), 500*time.Millisecond)
+	// Wait for port
+	for i := 0; i < 30; i++ {
+		conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), 300*time.Millisecond)
 		if err == nil { conn.Close(); break }
-		time.Sleep(500 * time.Millisecond)
+		time.Sleep(300 * time.Millisecond)
 	}
 
-	log.Printf("[sing-box] started SOCKS5 on 127.0.0.1:%d with %d nodes", port, len(nodes))
+	// Health check
+	conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), 2*time.Second)
+	if err != nil {
+		cmd.Process.Kill()
+		cmd = nil
+		return fmt.Errorf("sing-box health check failed: %w", err)
+	}
+	conn.Close()
+
+	log.Printf("[singbox] SOCKS5 :%d ready, %d outbounds", port, len(nodes))
 	return nil
 }
 
 func Stop() {
 	mu.Lock()
 	defer mu.Unlock()
+	stopLocked()
+}
+
+func stopLocked() {
 	if cmd != nil && cmd.Process != nil {
 		cmd.Process.Kill()
+		cmd.Wait()
 		cmd = nil
+	}
+	if tmpFile != "" {
+		os.Remove(tmpFile)
+		tmpFile = ""
 	}
 }
 
 func Port() int { return port }
-
-func Dial(network, addr string) (net.Conn, error) {
-	return net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", port))
-}
 
 func findPort(start int) (int, error) {
 	for p := start; p < start+100; p++ {
@@ -93,53 +113,24 @@ func buildConfig(socksPort int, nodes []NodeConfig) map[string]interface{} {
 	for i, n := range nodes {
 		if n.Protocol != "vless" && n.Protocol != "trojan" && n.Protocol != "vmess" { continue }
 		ob := map[string]interface{}{
-			"type": n.Protocol,
-			"tag":  fmt.Sprintf("%s-%d", n.Protocol, i),
+			"type": n.Protocol, "tag": fmt.Sprintf("%s-%d", n.Protocol, i),
+			"server": n.Address, "server_port": n.Port,
 		}
-		ob["server"] = n.Address
-		ob["server_port"] = n.Port
-
 		switch n.Protocol {
-		case "vless":
-			ob["uuid"] = n.UUID
-			ob["flow"] = n.Flow
-		case "trojan":
-			ob["password"] = n.Password
-		case "shadowsocks":
-			ob["method"] = n.Flow
-			ob["password"] = n.Password
+		case "vless": ob["uuid"] = n.UUID; ob["flow"] = n.Flow
+		case "trojan": ob["password"] = n.Password
 		}
-		// Add TLS for vless/trojan/vmess
-		if n.Protocol == "vless" || n.Protocol == "trojan" || n.Protocol == "vmess" {
-			sni := n.SNI
-			if sni == "" { sni = n.Address }
-			tlsCfg := map[string]interface{}{"enabled": true, "server_name": sni, "insecure": true}
-			if n.Protocol == "vless" && n.Flow != "" {
-				// Only add reality if the node has flow set
-				if n.Flow != "" {
-					tlsCfg["reality"] = map[string]interface{}{"enabled": true}
-					tlsCfg["utls"] = map[string]interface{}{"enabled": true, "fingerprint": "chrome"}
-				}
-			}
-			ob["tls"] = tlsCfg
+		sni := n.SNI; if sni == "" { sni = n.Address }
+		ob["tls"] = map[string]interface{}{"enabled": true, "server_name": sni, "insecure": true}
+		if n.RealityPubKey != "" {
+			ob["tls"].(map[string]interface{})["reality"] = map[string]interface{}{"enabled": true, "public_key": n.RealityPubKey, "short_id": n.RealityShortID}
+			ob["tls"].(map[string]interface{})["utls"] = map[string]interface{}{"enabled": true, "fingerprint": "chrome"}
 		}
 		outbounds = append(outbounds, ob)
 	}
 	outbounds = append(outbounds, map[string]interface{}{"type": "direct", "tag": "direct"})
-	return map[string]interface{}{"inbounds": []map[string]interface{}{{
-		"type": "socks", "tag": "socks-in",
-		"listen": "127.0.0.1", "listen_port": socksPort,
-	}}, "outbounds": outbounds}
-}
-// HealthCheck pings the SOCKS5 port and restarts if needed.
-func HealthCheck() {
-	if cmd == nil { return }
-	conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), 2*time.Second)
-	if err != nil {
-		log.Printf("[singbox] health check failed, restarting...")
-		Stop()
-		// Will be restarted on next smart proxy start
-		return
+	return map[string]interface{}{
+		"inbounds": []map[string]interface{}{{"type": "socks", "tag": "socks-in", "listen": "127.0.0.1", "listen_port": socksPort}},
+		"outbounds": outbounds,
 	}
-	conn.Close()
 }
