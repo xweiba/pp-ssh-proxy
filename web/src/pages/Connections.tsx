@@ -107,6 +107,25 @@ function ConcurrentProbe({ history, step }: { history: RouteAttempt[]; step: num
   )
 }
 
+function copyLog(conn: ConnRecord) {
+  const lines = [
+    `=== PP-Proxy Connection Log ===`,
+    `Domain: ${conn.domain}`,
+    `Target: ${conn.target}`,
+    `Node:   ${conn.currentNodeName}`,
+    `Status: ${conn.status}`,
+    `Latency: ${fmtDur(conn.latency)}`,
+    `Speed:   ${fmtSpeed(conn.speedIn)}↓ ${fmtSpeed(conn.speedOut)}↑`,
+    `Time:   ${fmtTime(conn.timestamp)}`,
+    ``,
+    `--- Route History (${conn.routeHistory?.length||0} steps) ---`,
+  ]
+  conn.routeHistory?.forEach((h,i) => {
+    lines.push(`${i+1}. ${h.success?'✅':'❌'} ${h.nodeName}  ${h.latency>0?fmtDur(h.latency):''}`)
+  })
+  navigator.clipboard.writeText(lines.join('\n'))
+}
+
 function DetailModal({ conn, onClose }: { conn: ConnRecord; onClose: () => void }) {
   const [step, setStep] = useState(0)
   const history = conn.routeHistory || []
@@ -134,7 +153,7 @@ function DetailModal({ conn, onClose }: { conn: ConnRecord; onClose: () => void 
                 <code className="text-[10px] text-slate-500">{conn.target}</code>
               </div>
             </div>
-            <button onClick={onClose} className="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-700">✕</button>
+            <div className="flex items-center gap-2"><button onClick={() => copyLog(conn)} className="px-3 py-1.5 text-xs bg-slate-800 text-slate-400 rounded-lg hover:text-white hover:bg-slate-700 transition-colors">📋 复制日志</button><button onClick={onClose} className="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-700">✕</button></div>
           </div>
         </div>
 
