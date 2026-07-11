@@ -83,6 +83,7 @@ func NewRouter(pm *manager.ProxyManager, cfg *models.ConfigFile) *gin.Engine {
 	r.DELETE("/api/routes/overrides", HandleDeleteOverride)
 	r.GET("/api/connections", HandleGetConnections)
 	r.GET("/api/connections/:id", HandleGetConnection)
+	r.GET("/api/speed/:id", HandleSpeedTest)
 
 	// Apply auth middleware to all protected routes
 	protected := r.Group("/api")

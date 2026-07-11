@@ -22,7 +22,9 @@ type Server struct {
 	TLS            bool      `json:"tls"`
 	SkipCert       bool      `json:"skipCertVerify"`
 	SubscriptionID string   `json:"subscriptionId,omitempty"`
-	ChainNodes      []string `json:"chainNodes,omitempty"` // for ssh-chain: ordered list of server IDs
+	ChainNodes      []string `json:"chainNodes,omitempty"`
+	RealityPubKey   string   `json:"realityPubKey,omitempty"`
+	RealityShortID  string   `json:"realityShortId,omitempty"` // for ssh-chain: ordered list of server IDs
 	Stale           bool     `json:"stale"`
 	CreatedAt      time.Time `json:"createdAt"`
 	UpdatedAt      time.Time `json:"updatedAt"`

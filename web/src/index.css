@@ -46,3 +46,12 @@ html, body {
 
 .animate-flow { animation: flow-pulse 1.8s ease-in-out infinite; }
 .animate-slide-up { animation: slide-up 0.3s ease-out; }
+
+/* Mobile responsive */
+@media (max-width: 768px) {
+  aside { width: 100% !important; height: auto !important; position: relative !important; }
+  main { margin-left: 0 !important; padding: 1rem !important; }
+  .grid-cols-4, .grid-cols-7, .grid-cols-5, .grid-cols-6, .grid-cols-12 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .max-w-2xl, .max-w-3xl, .max-w-6xl { max-width: 100% !important; }
+  .col-span-2, .col-span-3 { grid-column: span 2 / span 2 !important; }
+}

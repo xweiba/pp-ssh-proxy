@@ -11,6 +11,7 @@ export default function Nodes({ onNavigate }: Props) {
   const [testing, setTesting] = useState<string|null>(null)
   const [testResults, setTestResults] = useState<Record<string,{ok:boolean;msg:string}>>({})
   const [confirmDelete, setConfirmDelete] = useState<string|null>(null)
+  const [speedResults, setSpeedResults] = useState<Record<string,{reachable:boolean,latency:number}>>({})
   const [subs, setSubs] = useState<Subscription[]>([])
   const [filterProto, setFilterProto] = useState('')
   const [filterSub, setFilterSub] = useState('')
@@ -20,6 +21,15 @@ export default function Nodes({ onNavigate }: Props) {
 
   const protoLabel = (p: string) => ({ssh:'SSH',ss:'SS',vmess:'VMess',trojan:'Trojan',http:'HTTP',socks5:'SOCKS5'}[p]||p||'SSH')
   const subLabel = (id: string) => subs.find(x => x.id === id)?.name || id.slice(0,8)
+
+  const handleSpeedTest = async (id: string) => {
+    try {
+      const token = localStorage.getItem('ssh_proxy_token')
+      const res = await fetch(`/api/speed/${id}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+      const data = await res.json()
+      setSpeedResults(p => ({...p, [id]: data}))
+    } catch {}
+  }
 
   const handleTest = async (id: string) => {
     setTesting(id)
@@ -89,9 +99,10 @@ export default function Nodes({ onNavigate }: Props) {
                 <div className="col-span-1"><span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">{protoLabel(s.protocol||'ssh')}</span></div>
                 <div className="col-span-2"><code className="text-xs text-slate-300 truncate">{s.host}:{s.port}</code></div>
                 <div className="col-span-1"><span className="text-[10px] text-slate-500">{isSub?subLabel(s.subscriptionId!):'手动'}</span></div>
-                <div className="col-span-2">{testing===s.id?<span className="text-xs text-slate-400">...</span>:r?<span className={`text-xs ${r.ok?'text-emerald-400':'text-red-400'}`}>{r.msg}</span>:<span className="text-xs text-slate-600">—</span>}</div>
+                <div className="col-span-2">{testing===s.id?<span className="text-xs text-slate-400">...</span>:r?<span className={`text-xs ${r.ok?'text-emerald-400':'text-red-400'}`}>{r.msg}</span>:speedResults[s.id]?.reachable?<span className="text-xs text-emerald-400">{speedResults[s.id].latency}ms</span>:<span className="text-xs text-slate-600">—</span>}</div>
                 <div className="col-span-3 flex gap-1">
                   <button onClick={() => handleTest(s.id)} disabled={testing===s.id} className="px-2 py-1 text-xs text-slate-400 hover:text-blue-400 hover:bg-slate-700 rounded">测试</button>
+                  <button onClick={() => handleSpeedTest(s.id)} className="px-2 py-1 text-xs text-slate-400 hover:text-emerald-400 hover:bg-slate-700 rounded">测速</button>
                   {isSub ? (
                     <span className="px-2 py-1 text-xs text-slate-600">订阅节点</span>
                   ) : (

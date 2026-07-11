@@ -9,12 +9,14 @@ interface Props { onNavigate: (page: Page, editId?: string, subPage?: string) =>
 export default function Overview({ onNavigate }: Props) {
   const { servers } = useServers()
   const { statuses } = useWebSocket()
+  const [update, setUpdate] = useState<{hasUpdate:boolean,latest:string,url:string}|null>(null)
   const [smart, setSmart] = useState({ enabled: false, port: 1080, lanAccess: false })
   const [sysProxy, setSysProxy] = useState(false)
   const [sysLoading, setSysLoading] = useState(true)
   const [toggling, setToggling] = useState<'smart'|'sys'|null>(null)
 
   useEffect(() => {
+    fetch('/api/version/latest').then(r=>r.json()).then(d=>{if(d.hasUpdate)setUpdate(d)}).catch(()=>{})
     fetch('/api/smart/status').then(r => r.json()).then(setSmart).catch(() => {})
     fetch('/api/sysproxy/status').then(r => r.json()).then(d => setSysProxy(d.enabled)).finally(() => setSysLoading(false)).catch(() => setSysLoading(false))
   }, [])
@@ -54,6 +56,12 @@ export default function Overview({ onNavigate }: Props) {
   return (
     <div className="animate-slide-up space-y-6">
       <div><h2 className="text-2xl font-bold text-white">总览</h2><p className="text-slate-400 text-sm mt-1">系统代理 · 智能路由</p></div>
+      {update && (
+        <div className="bg-blue-500/10 border border-blue-500/20 rounded-xl p-3 flex items-center justify-between">
+          <span className="text-sm text-blue-400">新版本 v{update.latest} 可用</span>
+          <a href={update.url} target="_blank" className="px-3 py-1 bg-blue-500 text-white rounded-lg text-xs">下载</a>
+        </div>
+      )}
 
       {/* System Proxy - Clash style */}
       <div className={`rounded-2xl p-5 border-2 transition-all ${sysProxy ? 'bg-emerald-500/5 border-emerald-500/30' : 'bg-slate-900 border-slate-800'}`}>
