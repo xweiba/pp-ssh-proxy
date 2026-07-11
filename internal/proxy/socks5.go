@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"ssh-proxy/internal/router"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -53,7 +54,7 @@ func handleSOCKS5(conn net.Conn, dialer Dialer, auth *Auth) (in, out int64, trac
 	trackerID = GetTracker().Begin(targetAddr, nodeID, nodeName, true)
 	GetTracker().AddAttempt(trackerID, nodeID, nodeName, 0, true)
 	// Copy route log from Smart Router
-	if rl, ok := dialer.(interface{ GetRouteLog() []struct{ Node, NodeName string; Success bool; Error string } }); ok {
+	if rl, ok := dialer.(interface{ GetRouteLog() []router.RouteStep }); ok {
 		for _, step := range rl.GetRouteLog() {
 			GetTracker().AddAttempt(trackerID, step.Node, step.NodeName, 0, step.Success)
 		}

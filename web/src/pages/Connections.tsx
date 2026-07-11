@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef } from 'react'
 
-interface ConnRecord { id:string;domain:string;currentNodeName:string;latency:number;speedIn:number;status:string;target:string;timestamp:string }
+interface RouteAttempt { node:string;nodeName:string;latency:number;success:boolean;timestamp:string }
+interface ConnRecord { id:string;domain:string;currentNodeName:string;latency:number;speedIn:number;speedOut:number;status:string;target:string;timestamp:string;routeHistory:RouteAttempt[] }
 
-function fmtDur(d: number) { return d<1000?d+'ms':(d/1e6).toFixed(1)+'ms' }
+function fmtDur(d: number) { if(d<1e6)return d>0?d+'ms':'—'; return (d/1e6).toFixed(1)+'ms' }
 function fmtSpeed(mbps: number) { return mbps<1?(mbps*1000).toFixed(1)+'Kbps':mbps.toFixed(1)+'Mbps' }
 function fmtTime(t: string) { return new Date(t).toLocaleTimeString() }
 
@@ -27,12 +28,12 @@ export default function Connections() {
   }, [paused])
 
   const active = conns.filter(c => c.status === 'active')
-  const recent = conns.filter(c => c.status === 'closed').slice(0, 50)
+  const recent = conns.filter(c => c.status === 'closed').slice(0, 80)
 
   return (
     <div className="animate-slide-up space-y-6">
       <div className="flex items-center justify-between">
-        <div><h2 className="text-2xl font-bold text-white">连接监控</h2><p className="text-slate-400 text-sm mt-1">{active.length} 活跃 · {recent.length} 历史 (30s)</p></div>
+        <div><h2 className="text-2xl font-bold text-white">连接监控</h2><p className="text-slate-400 text-sm mt-1">{active.length} 活跃 · {recent.length} 历史</p></div>
         <div className="flex gap-2">
           <button onClick={() => setPaused(!paused)} className={`px-3 py-1.5 text-xs rounded-lg border ${paused?'bg-amber-500/10 text-amber-400 border-amber-500/20':'bg-slate-800 text-slate-400 border-slate-700'}`}>{paused?'已暂停':'自动刷新'}</button>
           <button onClick={fetchConns} className="px-3 py-1.5 text-xs bg-slate-800 text-slate-400 rounded-lg border border-slate-700 hover:text-white">刷新</button>
@@ -40,20 +41,21 @@ export default function Connections() {
       </div>
 
       {conns.length === 0 ? (
-        <div className="text-center py-20 text-slate-600">暂无连接数据，启动代理后自动显示</div>
+        <div className="text-center py-20 text-slate-600">暂无连接，启动代理后自动显示</div>
       ) : (
         <div className="space-y-4">
           {active.length > 0 && (
             <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
-              <div className="grid grid-cols-6 gap-3 px-4 py-2.5 text-[10px] font-semibold text-slate-500 uppercase bg-slate-900/50 border-b border-slate-800">
-                <div className="col-span-2">域名</div><div>节点</div><div className="text-center">延迟</div><div className="text-center">速度</div><div className="text-center">状态</div>
+              <div className="grid grid-cols-7 gap-3 px-4 py-2.5 text-[10px] font-semibold text-slate-500 uppercase bg-slate-900/50 border-b border-slate-800">
+                <div className="col-span-2">域名</div><div>节点</div><div className="text-center">延迟</div><div className="text-center">速度 ↓↑</div><div className="text-center">路由</div><div className="text-center">状态</div>
               </div>
               {active.map(c => (
-                <div key={c.id} onClick={() => setSelected(c)} className="grid grid-cols-6 gap-3 px-4 py-2.5 items-center border-b border-slate-800/50 last:border-0 text-xs hover:bg-slate-800/30 cursor-pointer">
+                <div key={c.id} onClick={() => setSelected(c)} className="grid grid-cols-7 gap-3 px-4 py-2.5 items-center border-b border-slate-800/50 last:border-0 text-xs hover:bg-slate-800/30 cursor-pointer transition-colors">
                   <code className="col-span-2 text-slate-300 truncate">{c.domain}</code>
-                  <span className="text-slate-400">{c.currentNodeName||'—'}</span>
-                  <span className="text-center text-slate-500">{c.latency>0?fmtDur(c.latency):'—'}</span>
-                  <span className="text-center text-emerald-400">{fmtSpeed(c.speedIn)}</span>
+                  <span className="text-slate-400 truncate">{c.currentNodeName||'—'}</span>
+                  <span className="text-center text-slate-500 font-mono">{c.latency>0?fmtDur(c.latency):'—'}</span>
+                  <span className="text-center font-mono"><span className="text-emerald-400">{fmtSpeed(c.speedIn)}</span> <span className="text-blue-400">{fmtSpeed(c.speedOut)}</span></span>
+                  <span className="text-center text-[10px] text-slate-500">{c.routeHistory?.length||0} 步</span>
                   <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse mx-auto" />
                 </div>
               ))}
@@ -62,15 +64,16 @@ export default function Connections() {
 
           {recent.length > 0 && (
             <div>
-              <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2 ml-1">历史</h3>
-              <div className="bg-slate-900/40 border border-slate-800/50 rounded-2xl overflow-hidden opacity-70">
-                {recent.slice(0, 20).map(c => (
-                  <div key={c.id} className="grid grid-cols-6 gap-3 px-4 py-2 items-center border-b border-slate-800/30 last:border-0 text-[11px]">
-                    <code className="col-span-2 text-slate-500 truncate">{c.domain}</code>
-                    <span className="text-slate-600">{c.currentNodeName||'—'}</span>
-                    <span className="text-center text-slate-600">{c.latency>0?fmtDur(c.latency):'—'}</span>
-                    <span className="text-center text-slate-600">{fmtSpeed(c.speedIn)}</span>
-                    <span className="text-center text-slate-600 font-mono text-[10px]">{fmtTime(c.timestamp)}</span>
+              <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2 ml-1">历史记录</h3>
+              <div className="bg-slate-900/40 border border-slate-800/50 rounded-2xl overflow-hidden">
+                {recent.slice(0, 30).map(c => (
+                  <div key={c.id} onClick={() => setSelected(c)} className="grid grid-cols-7 gap-3 px-4 py-2 items-center border-b border-slate-800/30 last:border-0 text-[11px] hover:bg-slate-800/20 cursor-pointer transition-colors opacity-60 hover:opacity-80">
+                    <code className="col-span-2 text-slate-400 truncate">{c.domain}</code>
+                    <span className="text-slate-500 truncate">{c.currentNodeName||'—'}</span>
+                    <span className="text-center text-slate-500 font-mono">{c.latency>0?fmtDur(c.latency):'—'}</span>
+                    <span className="text-center text-slate-500 font-mono">{fmtSpeed(c.speedIn)}</span>
+                    <span className="text-center text-[10px] text-slate-600">{c.routeHistory?.length||0} 步</span>
+                    <span className="text-center text-slate-500 text-[10px]">{fmtTime(c.timestamp)}</span>
                   </div>
                 ))}
               </div>
@@ -79,21 +82,68 @@ export default function Connections() {
         </div>
       )}
 
+      {/* Detail Modal with animation */}
       {selected && (
         <div className="fixed inset-0 z-50 flex items-center justify-center" onClick={() => setSelected(null)}>
-          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
-          <div className="relative bg-slate-900 border border-slate-700 rounded-2xl p-6 w-full max-w-sm mx-4" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-4"><h3 className="text-lg font-bold text-white">{selected.domain}</h3><button onClick={() => setSelected(null)} className="text-slate-500 hover:text-white">✕</button></div>
-            <div className="space-y-3 text-sm">
-              <div><span className="text-slate-500">目标:</span> <code className="text-slate-300">{selected.target}</code></div>
-              <div><span className="text-slate-500">节点:</span> <span className="text-white">{selected.currentNodeName||'—'}</span></div>
-              <div><span className="text-slate-500">延迟:</span> <span className="text-white">{selected.latency>0?fmtDur(selected.latency):'—'}</span></div>
-              <div><span className="text-slate-500">速度:</span> <span className="text-emerald-400">{fmtSpeed(selected.speedIn)}</span></div>
-              <div><span className="text-slate-500">时间:</span> <span className="text-slate-400">{fmtTime(selected.timestamp)}</span></div>
+          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm animate-[fadeIn_0.2s_ease-out]" onClick={() => setSelected(null)} />
+          <div className="relative bg-slate-900 border border-slate-700 rounded-2xl p-6 w-full max-w-md mx-4 shadow-2xl animate-[slideIn_0.25s_ease-out] max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-5">
+              <h3 className="text-lg font-bold text-white truncate">{selected.domain}</h3>
+              <button onClick={() => setSelected(null)} className="p-1 rounded-lg text-slate-500 hover:text-white hover:bg-slate-800 transition-colors">✕</button>
+            </div>
+
+            {/* Connection info */}
+            <div className="grid grid-cols-2 gap-3 mb-5 text-sm">
+              <div className="p-3 bg-slate-800/50 rounded-xl"><div className="text-[10px] text-slate-500 mb-0.5">目标</div><code className="text-slate-300 text-xs break-all">{selected.target}</code></div>
+              <div className="p-3 bg-slate-800/50 rounded-xl"><div className="text-[10px] text-slate-500 mb-0.5">当前节点</div><span className="text-white">{selected.currentNodeName||'—'}</span></div>
+              <div className="p-3 bg-slate-800/50 rounded-xl"><div className="text-[10px] text-slate-500 mb-0.5">延迟</div><span className="text-white font-mono">{fmtDur(selected.latency)}</span></div>
+              <div className="p-3 bg-slate-800/50 rounded-xl"><div className="text-[10px] text-slate-500 mb-0.5">速度</div><span className="text-emerald-400 font-mono">{fmtSpeed(selected.speedIn)} ↓ {fmtSpeed(selected.speedOut)} ↑</span></div>
+            </div>
+
+            {/* Route path visualization */}
+            <div>
+              <div className="text-[10px] text-slate-500 uppercase tracking-wider mb-3 font-semibold">路由路径</div>
+              {selected.routeHistory && selected.routeHistory.length > 0 ? (
+                <div className="space-y-0">
+                  {selected.routeHistory.map((step, i) => (
+                    <div key={i} className="flex items-center gap-3 py-2.5 border-b border-slate-800/30 last:border-0">
+                      {/* Step number + line */}
+                      <div className="flex flex-col items-center">
+                        <div className={`w-2 h-2 rounded-full ${step.success?'bg-emerald-400':'bg-red-400'}`} />
+                        {i < selected.routeHistory.length-1 && <div className="w-px h-6 bg-slate-700 mt-0.5" />}
+                      </div>
+                      {/* Step info */}
+                      <div className="flex-1">
+                        <div className="flex items-center justify-between">
+                          <span className={`text-sm font-medium ${step.success?'text-white':'text-slate-400'}`}>{step.nodeName}</span>
+                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${step.success?'bg-emerald-500/10 text-emerald-400':'bg-red-500/10 text-red-400'}`}>
+                            {step.success ? '成功' : '失败'}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-3 mt-0.5 text-[10px] text-slate-500">
+                          {step.latency > 0 && <span>延迟: {fmtDur(step.latency)}</span>}
+                          {step.timestamp && <span>{fmtTime(step.timestamp)}</span>}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-slate-600 py-4 text-center">无路由记录</p>
+              )}
+            </div>
+
+            <div className="mt-4 pt-3 border-t border-slate-800 text-[10px] text-slate-600">
+              {selected.status === 'active' ? '🟢 活跃连接' : `⏱ 已于 ${fmtTime(selected.timestamp)} 关闭`}
             </div>
           </div>
         </div>
       )}
+
+      <style>{`
+        @keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
+        @keyframes slideIn { from { opacity:0; transform:translateY(20px) scale(0.95) } to { opacity:1; transform:translateY(0) scale(1) } }
+      `}</style>
     </div>
   )
 }
