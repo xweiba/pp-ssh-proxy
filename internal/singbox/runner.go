@@ -115,12 +115,11 @@ func buildConfig(socksPort int, nodes []NodeConfig) map[string]interface{} {
 			if sni == "" { sni = n.Address }
 			tlsCfg := map[string]interface{}{"enabled": true, "server_name": sni, "insecure": true}
 			if n.Protocol == "vless" && n.Flow != "" {
-				tlsCfg["reality"] = map[string]interface{}{
-					"enabled": true,
-					"public_key": "a_8VcryGD-wYuADrDb_ccrVxXFZXjT34RS5Bj3UKvDg",
-					"short_id": "3d6500bd6af1e2a1",
+				// Only add reality if the node has flow set
+				if n.Flow != "" {
+					tlsCfg["reality"] = map[string]interface{}{"enabled": true}
+					tlsCfg["utls"] = map[string]interface{}{"enabled": true, "fingerprint": "chrome"}
 				}
-				tlsCfg["utls"] = map[string]interface{}{"enabled": true, "fingerprint": "chrome"}
 			}
 			ob["tls"] = tlsCfg
 		}
@@ -131,4 +130,16 @@ func buildConfig(socksPort int, nodes []NodeConfig) map[string]interface{} {
 		"type": "socks", "tag": "socks-in",
 		"listen": "127.0.0.1", "listen_port": socksPort,
 	}}, "outbounds": outbounds}
+}
+// HealthCheck pings the SOCKS5 port and restarts if needed.
+func HealthCheck() {
+	if cmd == nil { return }
+	conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), 2*time.Second)
+	if err != nil {
+		log.Printf("[singbox] health check failed, restarting...")
+		Stop()
+		// Will be restarted on next smart proxy start
+		return
+	}
+	conn.Close()
 }

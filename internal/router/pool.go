@@ -2,6 +2,7 @@ package router
 
 import (
 	"fmt"
+	"io"
 	"net"
 	"time"
 )
@@ -51,5 +52,30 @@ func (d *SOCKS5Upstream) Dial(network, addr string) (net.Conn, error) {
 
 type SingBoxUpstream struct{ Port int }
 func (d *SingBoxUpstream) Dial(network, addr string) (net.Conn, error) {
-	return net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", d.Port))
+	// SOCKS5 handshake to singbox
+	conn, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", d.Port))
+	if err != nil { return nil, err }
+	
+	// SOCKS5: VER=5, NMETHODS=1, METHOD=0x00 (no auth)
+	conn.Write([]byte{0x05, 0x01, 0x00})
+	resp := make([]byte, 2)
+	if _, err := io.ReadFull(conn, resp); err != nil { conn.Close(); return nil, err }
+	if resp[0] != 0x05 || resp[1] != 0x00 { conn.Close(); return nil, fmt.Errorf("socks5 handshake failed") }
+	
+	// SOCKS5 CONNECT request
+	host, portStr, _ := net.SplitHostPort(addr)
+	port, _ := net.LookupPort("tcp", portStr)
+	
+	buf := []byte{0x05, 0x01, 0x00} // VER, CMD=CONNECT, RSV
+	if ip := net.ParseIP(host); ip != nil {
+		if ip4 := ip.To4(); ip4 != nil { buf = append(buf, 0x01); buf = append(buf, ip4...) } else { buf = append(buf, 0x04); buf = append(buf, ip...) }
+	} else { buf = append(buf, 0x03, byte(len(host))); buf = append(buf, []byte(host)...) }
+	buf = append(buf, byte(port>>8), byte(port&0xff))
+	conn.Write(buf)
+	
+	resp2 := make([]byte, 10)
+	if _, err := io.ReadFull(conn, resp2); err != nil { conn.Close(); return nil, err }
+	if resp2[1] != 0x00 { conn.Close(); return nil, fmt.Errorf("socks5 connect rejected: %d", resp2[1]) }
+	
+	return conn, nil
 }
