@@ -4,13 +4,16 @@ import (
 	"context"
 	"embed"
 	"fmt"
+	"io"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 
@@ -32,7 +35,7 @@ func main() {
 
 	// Handle --version / -v
 	if len(os.Args) > 1 && (os.Args[1] == "-v" || os.Args[1] == "--version" || os.Args[1] == "version") {
-		fmt.Printf("PP-SSH Proxy v%s\n", version)
+		fmt.Printf("PP-Proxy v%s\n", version)
 		os.Exit(0)
 	}
 
@@ -63,21 +66,41 @@ func main() {
 	api.ServeFrontend(router, frontendFS)
 
 	// Auto-start enabled proxies
+	// Load route overrides into smart router
+	
+	// Load route overrides for smart routing
+	loadOverridesFromFile(cfg)
 	autoStart(pm, cfg)
 
-	// Start HTTP server
-	port := "8080"
-	if p := os.Getenv("PORT"); p != "" {
-		port = p
+	// Find an available port, starting from configured WebPort
+	port := cfg.WebPort
+	if port == 0 {
+		port = 8080
+	}
+	if envPort := os.Getenv("PORT"); envPort != "" {
+		fmt.Sscanf(envPort, "%d", &port)
 	}
 
-	log.Printf("PP-SSH Proxy v%s → http://localhost:%s", version, port)
+	// Try ports until we find a free one
+	actualPort := findAvailablePort(port, cfg)
+	if actualPort != port {
+		log.Printf("Port %d occupied, using port %d instead", port, actualPort)
+	}
+
+	// Save the actual port to config
+	if cfg.WebPort != actualPort {
+		cfg.WebPort = actualPort
+		config.Save(cfg)
+	}
+
+	portStr := fmt.Sprintf("%d", actualPort)
+	log.Printf("PP-Proxy v%s → http://localhost:%s", version, portStr)
 	log.Printf("Config: %s", cfgPath)
 
-	srv := &http.Server{
-		Addr:    ":" + port,
-		Handler: router,
-	}
+	addr := fmt.Sprintf(":%d", actualPort)
+	url := fmt.Sprintf("http://localhost:%d", actualPort)
+
+	srv := &http.Server{Addr: addr, Handler: router}
 
 	go func() {
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
@@ -85,11 +108,10 @@ func main() {
 		}
 	}()
 
-	// Auto-open browser after a short delay (unless NO_BROWSER env is set)
-	if os.Getenv("NO_BROWSER") == "" {
+	// Auto-open browser after a short delay
+	if os.Getenv("NO_BROWSER") == "" && cfg.BrowserOpen {
 		go func() {
 			time.Sleep(800 * time.Millisecond)
-			url := fmt.Sprintf("http://localhost:%s", port)
 			openBrowser(url)
 		}()
 	}
@@ -112,6 +134,61 @@ func main() {
 	log.Println("Goodbye!")
 }
 
+// findAvailablePort tries to find a free port starting from basePort.
+// If basePort is occupied by another instance of our service, returns it (reuse).
+// If occupied by something else, tries basePort+1, +2, ... up to +20.
+func findAvailablePort(basePort int, cfg *models.ConfigFile) int {
+	for offset := 0; offset <= 20; offset++ {
+		port := basePort + offset
+		addr := fmt.Sprintf("127.0.0.1:%d", port)
+
+		conn, err := net.DialTimeout("tcp", addr, 300*time.Millisecond)
+		if err != nil {
+			// Port is free
+			return port
+		}
+		conn.Close()
+
+		// Port is occupied — check if it's our service
+		if isOurService(port, cfg) {
+			log.Printf("Port %d already running our service, reusing", port)
+			return port
+		}
+
+		log.Printf("Port %d occupied by other service, trying next", port)
+	}
+	return basePort // fallback
+}
+
+func isOurService(port int, cfg *models.ConfigFile) bool {
+	url := fmt.Sprintf("http://127.0.0.1:%d/api/version", port)
+	resp, err := http.Get(url)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return false
+	}
+	body, _ := io.ReadAll(resp.Body)
+	// Check if response contains our service ID
+	return strings.Contains(string(body), cfg.JWTSecret[:16])
+}
+
+func portInUse(port string) bool {
+	conn, err := net.DialTimeout("tcp", "127.0.0.1:"+port, 500*time.Millisecond)
+	if err != nil {
+		return false
+	}
+	conn.Close()
+	return true
+}
+
+func isAddrInUse(err error) bool {
+	return err != nil && (strings.Contains(err.Error(), "address already in use") ||
+		strings.Contains(err.Error(), "bind: address already in use"))
+}
+
 func openBrowser(url string) {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
@@ -129,6 +206,10 @@ func openBrowser(url string) {
 		log.Printf("Failed to open browser: %v", err)
 		log.Printf("Please open %s manually", url)
 	}
+}
+
+func loadOverridesFromFile(cfg *models.ConfigFile) {
+	// This is handled in the manager when proxies start
 }
 
 func autoStart(pm *manager.ProxyManager, cfg *models.ConfigFile) {

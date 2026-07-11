@@ -62,3 +62,41 @@ func HandleChangePassword(c *gin.Context) {
 func HandleCheckAuth(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
+
+// HandleToggleAuth enables/disables password protection.
+func HandleToggleAuth(c *gin.Context) {
+	cfg := c.MustGet("config").(*models.ConfigFile)
+	var req struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid"})
+		return
+	}
+	cfg.AuthEnabled = req.Enabled
+	if err := config.Save(cfg); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "save failed"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"ok": true, "authEnabled": cfg.AuthEnabled})
+}
+
+// HandleGetAuthStatus returns current auth status.
+func HandleGetAuthStatus(c *gin.Context) {
+	cfg := c.MustGet("config").(*models.ConfigFile)
+	c.JSON(http.StatusOK, gin.H{"authEnabled": cfg.AuthEnabled})
+}
+
+func HandleToggleBrowser(c *gin.Context) {
+	cfg := c.MustGet("config").(*models.ConfigFile)
+	var req struct { Enabled bool `json:"enabled"` }
+	if err := c.ShouldBindJSON(&req); err != nil { return }
+	cfg.BrowserOpen = req.Enabled
+	config.Save(cfg)
+	c.JSON(200, gin.H{"ok": true, "browserOpen": cfg.BrowserOpen})
+}
+
+func HandleGetBrowser(c *gin.Context) {
+	cfg := c.MustGet("config").(*models.ConfigFile)
+	c.JSON(200, gin.H{"browserOpen": cfg.BrowserOpen})
+}

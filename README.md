@@ -1,4 +1,4 @@
-# PP-SSH Proxy
+# PP-Proxy
 
 > Multi-hop SSH proxy manager with Web UI — SOCKS5 / SOCKS4 / HTTP, cross-platform, single binary.
 
@@ -71,7 +71,7 @@ App ───→ SOCKS5/HTTP(:1080) ───┘
 
 ## 中文
 
-### PP-SSH Proxy — 多级 SSH 代理管理器
+### PP-Proxy — 多级 SSH 代理管理器
 
 基于 Web 的 SSH 代理管理工具，支持 SOCKS5/SOCKS4/HTTP 协议，多级中转，全平台单文件部署。
 

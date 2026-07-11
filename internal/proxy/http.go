@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-func handleHTTP(conn net.Conn, dialer Dialer, auth *Auth) (in, out int64) {
+func handleHTTP(conn net.Conn, dialer Dialer, auth *Auth) (in, out int64, trackerID string) {
 	reader := bufio.NewReader(conn)
 
 	// Read the HTTP request
@@ -66,7 +66,7 @@ func checkHTTPAuth(req *http.Request, auth *Auth) bool {
 	return parts[0] == auth.User && parts[1] == auth.Pass
 }
 
-func handleHTTPConnect(conn net.Conn, dialer Dialer, req *http.Request) (in, out int64) {
+func handleHTTPConnect(conn net.Conn, dialer Dialer, req *http.Request) (in, out int64, trackerID string) {
 	targetAddr := req.URL.Host
 	if !strings.Contains(targetAddr, ":") {
 		targetAddr += ":443"
@@ -84,10 +84,10 @@ func handleHTTPConnect(conn net.Conn, dialer Dialer, req *http.Request) (in, out
 	conn.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n"))
 
 	log.Printf("[http] tunnel: %s -> %s", conn.RemoteAddr(), targetAddr)
-	return relay(conn, remote)
+	in, out = relay(conn, remote); return
 }
 
-func handleHTTPDirect(conn net.Conn, dialer Dialer, req *http.Request, reader *bufio.Reader) (in, out int64) {
+func handleHTTPDirect(conn net.Conn, dialer Dialer, req *http.Request, reader *bufio.Reader) (in, out int64, trackerID string) {
 	// Determine target host:port
 	targetAddr := req.URL.Host
 	if !strings.Contains(targetAddr, ":") {

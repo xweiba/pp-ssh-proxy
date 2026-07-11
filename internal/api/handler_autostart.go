@@ -98,7 +98,7 @@ func disableAutoStart() error {
 
 func macPlistPath() string {
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, "Library", "LaunchAgents", "com.pp-ssh-proxy.manager.plist")
+	return filepath.Join(home, "Library", "LaunchAgents", "com.pp-proxy.manager.plist")
 }
 
 func enableMacAutoStart(binPath string) error {
@@ -113,7 +113,7 @@ func enableMacAutoStart(binPath string) error {
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>com.pp-ssh-proxy.manager</string>
+    <string>com.pp-proxy.manager</string>
     <key>Program</key>
     <string>%s</string>
     <key>RunAtLoad</key>
@@ -134,7 +134,7 @@ func enableMacAutoStart(binPath string) error {
 
 func linuxServicePath() string {
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".config", "systemd", "user", "ssh-proxy.service")
+	return filepath.Join(home, ".config", "systemd", "user", "pp-proxy.service")
 }
 
 func enableLinuxAutoStart(binPath string) error {
@@ -145,7 +145,7 @@ func enableLinuxAutoStart(binPath string) error {
 	}
 
 	content := fmt.Sprintf(`[Unit]
-Description=PP-SSH Proxy Manager
+Description=PP-Proxy Manager
 After=network.target
 
 [Service]
@@ -165,9 +165,9 @@ WantedBy=default.target
 	}
 
 	// Enable the service
-	cmd := exec.Command("systemctl", "--user", "enable", "pp-ssh-proxy.service")
+	cmd := exec.Command("systemctl", "--user", "enable", "pp-proxy.service")
 	cmd.Run() // ignore error, might not be available
-	cmd = exec.Command("systemctl", "--user", "start", "pp-ssh-proxy.service")
+	cmd = exec.Command("systemctl", "--user", "start", "pp-proxy.service")
 	cmd.Run()
 
 	return nil

@@ -7,7 +7,7 @@ import { proxiesApi } from '../api/client'
 
 interface ProxyEditorProps {
   proxyId?: string
-  onNavigate: (page: Page) => void
+  onNavigate: (page: Page, editId?: string, subPage?: string) => void
 }
 
 const emptyProxy = {
@@ -78,7 +78,7 @@ export default function ProxyEditor({ proxyId, onNavigate }: ProxyEditorProps) {
       if (isEdit && proxyId) await proxiesApi.update(proxyId, form)
       else await proxiesApi.create(form)
       await refetch()
-      onNavigate('dashboard')
+      onNavigate('overview')
     } catch (err) {
       setError(err instanceof Error ? err.message : tr('save.fail'))
     } finally { setSaving(false) }
@@ -86,12 +86,11 @@ export default function ProxyEditor({ proxyId, onNavigate }: ProxyEditorProps) {
 
   const inputClass = "w-full px-3.5 py-2.5 bg-slate-800/70 border border-slate-700 rounded-xl text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500/50 transition-all"
   const info = protocolLabels[form.type]
-  const chainNoServerParts = tr('proxyEditor.chainNoServer').split(tr('proxyEditor.chainAddServer'))
 
   return (
     <div className="max-w-2xl animate-slide-up">
       <div className="flex items-center gap-4 mb-8">
-        <button onClick={() => onNavigate('dashboard')} className="p-2 rounded-lg text-slate-500 hover:text-slate-300 hover:bg-slate-800 transition-colors">
+        <button onClick={() => onNavigate('overview')} className="p-2 rounded-lg text-slate-500 hover:text-slate-300 hover:bg-slate-800 transition-colors">
           <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
           </svg>
@@ -237,9 +236,9 @@ export default function ProxyEditor({ proxyId, onNavigate }: ProxyEditorProps) {
 
           {servers.length === 0 && (
             <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-sm text-amber-400">
-              {chainNoServerParts[0]}
-              <button type="button" onClick={() => onNavigate('server-editor')} className="underline hover:text-amber-300 font-medium mx-1">{tr('proxyEditor.chainAddServer')}</button>
-              {chainNoServerParts[1]}
+              {tr('proxyEditor.chainNoServer')}
+              <button type="button" onClick={() => onNavigate('nodes', undefined, 'server-editor')} className="underline hover:text-amber-300 font-medium mx-1">{tr('proxyEditor.chainAddServer')}</button>
+              
             </div>
           )}
 
@@ -297,7 +296,7 @@ export default function ProxyEditor({ proxyId, onNavigate }: ProxyEditorProps) {
         {error && <div className="p-4 bg-red-500/10 text-red-400 border border-red-500/20 rounded-xl text-sm font-medium">{error}</div>}
 
         <div className="flex items-center justify-end gap-3 pt-2">
-          <button type="button" onClick={() => onNavigate('dashboard')} className="px-4 py-2.5 rounded-xl text-sm font-medium text-slate-400 hover:text-white transition-colors">{tr('proxyEditor.cancel')}</button>
+          <button type="button" onClick={() => onNavigate('overview')} className="px-4 py-2.5 rounded-xl text-sm font-medium text-slate-400 hover:text-white transition-colors">{tr('proxyEditor.cancel')}</button>
           <button type="submit" disabled={saving} className="px-5 py-2.5 bg-emerald-500 text-white rounded-xl text-sm font-medium hover:bg-emerald-600 transition-colors shadow-lg shadow-emerald-500/25 disabled:opacity-50">
             {saving ? tr('proxyEditor.saving') : tr('proxyEditor.save')}
           </button>

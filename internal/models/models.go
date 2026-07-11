@@ -2,21 +2,42 @@ package models
 
 import "time"
 
-// Server represents an SSH server configuration.
+// Server represents a proxy node configuration (SSH, SS, VMess, Trojan, etc).
 type Server struct {
-	ID            string    `json:"id"`
-	Name          string    `json:"name"`
-	Host          string    `json:"host"`
-	Port          int       `json:"port"`
-	User          string    `json:"user"`
-	AuthMethod    string    `json:"authMethod"`              // "password" | "key" | "agent"
-	Password      string    `json:"password,omitempty"`
-	KeyPath       string    `json:"keyPath,omitempty"`       // Path to private key file
-	KeyContent    string    `json:"keyContent,omitempty"`    // Inline private key content
-	Passphrase    string    `json:"passphrase,omitempty"`    // Key passphrase
-	StrictHostKey bool      `json:"strictHostKey"`           // Verify host key
-	CreatedAt     time.Time `json:"createdAt"`
-	UpdatedAt     time.Time `json:"updatedAt"`
+	ID             string    `json:"id"`
+	Name           string    `json:"name"`
+	Protocol       string    `json:"protocol"`   // "ssh" | "ss" | "vmess" | "trojan" | "http" | "socks5"
+	Host           string    `json:"host"`
+	Port           int       `json:"port"`
+	User           string    `json:"user,omitempty"`
+	AuthMethod     string    `json:"authMethod,omitempty"`
+	Password       string    `json:"password,omitempty"`
+	KeyPath        string    `json:"keyPath,omitempty"`
+	KeyContent     string    `json:"keyContent,omitempty"`
+	Passphrase     string    `json:"passphrase,omitempty"`
+	Method         string    `json:"method,omitempty"`
+	Network        string    `json:"network,omitempty"`
+	Path           string    `json:"path,omitempty"`
+	HostHeader     string    `json:"hostHeader,omitempty"`
+	TLS            bool      `json:"tls"`
+	SkipCert       bool      `json:"skipCertVerify"`
+	SubscriptionID string   `json:"subscriptionId,omitempty"`
+	ChainNodes      []string `json:"chainNodes,omitempty"` // for ssh-chain: ordered list of server IDs
+	Stale           bool     `json:"stale"`
+	CreatedAt      time.Time `json:"createdAt"`
+	UpdatedAt      time.Time `json:"updatedAt"`
+}
+
+// Subscription represents a managed subscription feed.
+type Subscription struct {
+	ID              string    `json:"id"`              // MD5 of URL
+	Name            string    `json:"name"`
+	URL             string    `json:"url"`
+	RefreshInterval int       `json:"refreshInterval"` // minutes, 0=manual
+	LastFetched     time.Time `json:"lastFetched"`
+	Enabled         bool      `json:"enabled"`
+	NodeCount       int       `json:"nodeCount"`
+	CreatedAt       time.Time `json:"createdAt"`
 }
 
 // ProxyType represents the type of local proxy protocol.
@@ -64,7 +85,21 @@ type ProxyStatus struct {
 
 // ConfigFile is the top-level structure of the config JSON file.
 type ConfigFile struct {
-	Servers   []Server      `json:"servers"`
-	Proxies   []ProxyConfig `json:"proxies"`
-	JWTSecret string        `json:"jwtSecret"` // Random secret for JWT signing
+	Servers     []Server      `json:"servers"`
+	Proxies     []ProxyConfig `json:"proxies"`
+	SmartProxy  SmartProxyCfg `json:"smartProxy"`  // Built-in smart proxy
+	WebPort     int           `json:"webPort"`     // Web UI listen port (default 8080)
+	AuthEnabled  bool          `json:"authEnabled"`  // Require password
+	BrowserOpen  bool          `json:"browserOpen"`  // Auto-open browser on start
+	JWTSecret    string        `json:"jwtSecret"`
+}
+
+// SmartProxyCfg is the built-in smart proxy configuration.
+type SmartProxyCfg struct {
+	Enabled   bool   `json:"enabled"`
+	Port      int    `json:"port"`      // default 1080
+	Type      string `json:"type"`      // "socks5" | "http"
+	LanAccess bool   `json:"lanAccess"`
+	AuthUser  string `json:"authUser,omitempty"`
+	AuthPass  string `json:"authPass,omitempty"`
 }

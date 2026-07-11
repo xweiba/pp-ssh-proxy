@@ -6,6 +6,7 @@ import (
 	"net"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // Dialer dials a target address through some tunnel (e.g. an SSH chain).
@@ -117,20 +118,29 @@ func (s *Server) handleConn(conn net.Conn) {
 	s.activeConns.Add(1)
 	defer s.activeConns.Add(-1)
 
+	// Track connection
+	tracker := GetTracker()
+	startTime := time.Now()
+	trackerID := ""
+
 	var in, out int64
 
 	switch s.protocol {
 	case "socks5":
-		in, out = handleSOCKS5(conn, s.dialer, s.auth)
+		in, out, trackerID = handleSOCKS5(conn, s.dialer, s.auth)
 	case "socks4":
-		in, out = handleSOCKS4(conn, s.dialer)
+		in, out, trackerID = handleSOCKS4(conn, s.dialer)
 	case "http":
-		in, out = handleHTTP(conn, s.dialer, s.auth)
+		in, out, trackerID = handleHTTP(conn, s.dialer, s.auth)
 	default:
 		log.Printf("[proxy] unknown protocol: %s", s.protocol)
 		return
 	}
 
+	if trackerID != "" {
+		tracker.UpdateBytes(trackerID, in, out)
+		tracker.End(trackerID, time.Since(startTime))
+	}
 	s.bytesIn.Add(in)
 	s.bytesOut.Add(out)
 }

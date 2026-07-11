@@ -51,13 +51,17 @@ func verifyToken(secret, token string) bool {
 }
 
 // AuthMiddleware checks for a valid Bearer token.
-// Skips the login endpoint and WebSocket (WS gets token via query param).
+// Skips auth if AuthEnabled is false in config.
 func AuthMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		path := c.Request.URL.Path
+		cfg := c.MustGet("config").(*models.ConfigFile)
+		if !cfg.AuthEnabled {
+			c.Next()
+			return
+		}
 
-		// Skip auth for login and password change
-		if path == "/api/auth/login" || path == "/api/auth/check" {
+		path := c.Request.URL.Path
+		if path == "/api/auth/login" || path == "/api/auth/check" || path == "/api/version" {
 			c.Next()
 			return
 		}
@@ -79,8 +83,6 @@ func AuthMiddleware() gin.HandlerFunc {
 		}
 
 		// API routes: check Authorization header
-		cfg := c.MustGet("config").(*models.ConfigFile)
-
 		authHeader := c.GetHeader("Authorization")
 		if authHeader == "" {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "未授权"})

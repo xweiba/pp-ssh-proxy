@@ -22,7 +22,7 @@ const (
 	socks5RepCmdNotSupported = 0x07
 )
 
-func handleSOCKS5(conn net.Conn, dialer Dialer, auth *Auth) (in, out int64) {
+func handleSOCKS5(conn net.Conn, dialer Dialer, auth *Auth) (in, out int64, trackerID string) {
 	// 1. Handshake
 	if err := socks5Handshake(conn, auth); err != nil {
 		log.Printf("[socks5] handshake error: %v", err)
@@ -36,7 +36,7 @@ func handleSOCKS5(conn net.Conn, dialer Dialer, auth *Auth) (in, out int64) {
 		return
 	}
 
-	// 3. Dial target through tunnel
+	// 3. Dial target through Smart Router
 	remote, err := dialer.Dial("tcp", targetAddr)
 	if err != nil {
 		log.Printf("[socks5] dial %s error: %v", targetAddr, err)
@@ -44,6 +44,20 @@ func handleSOCKS5(conn net.Conn, dialer Dialer, auth *Auth) (in, out int64) {
 		return
 	}
 	defer remote.Close()
+
+	// Get actual route used
+	nodeID, nodeName := "auto", "智能路由"
+	if nr, ok := dialer.(interface{ GetLastNode() (string, string) }); ok {
+		nodeID, nodeName = nr.GetLastNode()
+	}
+	trackerID = GetTracker().Begin(targetAddr, nodeID, nodeName, true)
+	GetTracker().AddAttempt(trackerID, nodeID, nodeName, 0, true)
+	// Copy route log from Smart Router
+	if rl, ok := dialer.(interface{ GetRouteLog() []struct{ Node, NodeName string; Success bool; Error string } }); ok {
+		for _, step := range rl.GetRouteLog() {
+			GetTracker().AddAttempt(trackerID, step.Node, step.NodeName, 0, step.Success)
+		}
+	}
 
 	// 4. Send success reply
 	if err := socks5SendReply(conn, socks5RepSuccess, "0.0.0.0:0"); err != nil {
@@ -53,7 +67,8 @@ func handleSOCKS5(conn net.Conn, dialer Dialer, auth *Auth) (in, out int64) {
 	log.Printf("[socks5] tunnel: %s -> %s", conn.RemoteAddr(), targetAddr)
 
 	// 5. Relay
-	return relay(conn, remote)
+	in, out = relay(conn, remote)
+	return
 }
 
 func socks5Handshake(conn net.Conn, auth *Auth) error {

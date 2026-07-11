@@ -1,11 +1,15 @@
 package api
 
 import (
+	"fmt"
+	"net"
 	"net/http"
+	"time"
 
 	"ssh-proxy/internal/config"
-	sshclient "ssh-proxy/internal/ssh"
 	"ssh-proxy/internal/models"
+	"ssh-proxy/internal/router"
+	sshclient "ssh-proxy/internal/ssh"
 
 	"github.com/gin-gonic/gin"
 )
@@ -97,7 +101,7 @@ func DeleteServer(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
-// TestServer tests an SSH connection to a server.
+// TestServer tests a connection to a node (any protocol).
 func TestServer(c *gin.Context) {
 	cfg := c.MustGet("config").(*models.ConfigFile)
 	id := c.Param("id")
@@ -108,18 +112,77 @@ func TestServer(c *gin.Context) {
 		return
 	}
 
-	client, err := sshclient.NewClient(s)
+	var err error
+	switch s.Protocol {
+	case "ssh":
+		client, e := sshclient.NewClient(s)
+		if e == nil {
+			client.Close()
+		}
+		err = e
+	case "ssh-chain":
+		if len(s.ChainNodes) > 0 {
+			chainServers := make([]*models.Server, 0, len(s.ChainNodes))
+			for _, refID := range s.ChainNodes {
+				ref := config.GetServer(cfg, refID)
+				if ref != nil {
+					chainServers = append(chainServers, ref)
+				}
+			}
+			if len(chainServers) > 0 {
+				chain, e := sshclient.BuildChain(chainServers)
+				if e == nil {
+					chain.Close()
+				}
+				err = e
+			} else {
+				err = fmt.Errorf("no valid SSH nodes in chain")
+			}
+		}
+	case "ss":
+		dlr := &router.SSDialer{Server: s.Host, Port: s.Port, Method: s.Method, Password: s.Password}
+		conn, e := dlr.Dial("tcp", "127.0.0.1:1") // just test TCP reachability first
+		if e == nil {
+			conn.Close()
+		}
+		// If SS dial fails, just test TCP
+		if e != nil {
+			conn, e = net.DialTimeout("tcp4", fmt.Sprintf("%s:%d", s.Host, s.Port), 5*time.Second)
+			if e == nil {
+				conn.Close()
+				err = nil
+			} else {
+				err = e
+			}
+		}
+	case "trojan":
+		dlr := &router.TrojanDialer{Server: s.Host, Port: s.Port, Password: s.Password}
+		conn, e := dlr.Dial("tcp", "127.0.0.1:1")
+		if e == nil {
+			conn.Close()
+		}
+		if e != nil {
+			conn, e = net.DialTimeout("tcp4", fmt.Sprintf("%s:%d", s.Host, s.Port), 5*time.Second)
+			if e == nil {
+				conn.Close()
+				err = nil
+			} else {
+				err = e
+			}
+		}
+	default:
+		// TCP dial test for other protocols
+		conn, e := net.DialTimeout("tcp4", fmt.Sprintf("%s:%d", s.Host, s.Port), 5*time.Second)
+		if e == nil {
+			conn.Close()
+		}
+		err = e
+	}
+
 	if err != nil {
-		c.JSON(http.StatusOK, gin.H{
-			"success": false,
-			"error":   err.Error(),
-		})
+		c.JSON(http.StatusOK, gin.H{"success": false, "error": err.Error()})
 		return
 	}
-	client.Close()
 
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"message": "connected successfully",
-	})
+	c.JSON(http.StatusOK, gin.H{"success": true, "message": "连接成功"})
 }

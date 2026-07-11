@@ -17,11 +17,14 @@ const (
 	socks4ReplyBadID    = 0x5D
 )
 
-func handleSOCKS4(conn net.Conn, dialer Dialer) (in, out int64) {
+func handleSOCKS4(conn net.Conn, dialer Dialer) (in, out int64, trackerID string) {
 	targetAddr, err := socks4ReadRequest(conn)
 	if err != nil {
+
+	// Track this connection
+	trackerID = GetTracker().Begin(targetAddr, "proxy", "SSH Proxy", true)
 		log.Printf("[socks4] request error: %v", err)
-		return
+		return in, out, trackerID
 	}
 
 	// SOCKS4a: if the IP starts with 0.0.0.x (x != 0), it's a domain name
@@ -29,16 +32,16 @@ func handleSOCKS4(conn net.Conn, dialer Dialer) (in, out int64) {
 	if err != nil {
 		log.Printf("[socks4] dial %s error: %v", targetAddr, err)
 		socks4SendReply(conn, socks4ReplyRejected, "0.0.0.0:0")
-		return
+		return in, out, trackerID
 	}
 	defer remote.Close()
 
 	if err := socks4SendReply(conn, socks4ReplyGranted, "0.0.0.0:0"); err != nil {
-		return
+		return in, out, trackerID
 	}
 
 	log.Printf("[socks4] tunnel: %s -> %s", conn.RemoteAddr(), targetAddr)
-	return relay(conn, remote)
+	in, out = relay(conn, remote); return in, out, trackerID
 }
 
 func socks4ReadRequest(conn net.Conn) (string, error) {

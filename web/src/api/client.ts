@@ -24,7 +24,9 @@ function authHeaders(): Record<string, string> {
 }
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${url}`, { headers: authHeaders(), ...options })
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 30000)
+  const res = await fetch(`${BASE}${url}`, { headers: authHeaders(), signal: controller.signal, ...options }).finally(() => clearTimeout(timeout))
   if (res.status === 401) {
     clearToken()
     window.location.reload()
@@ -57,6 +59,12 @@ export const systemApi = {
   setAutoStart: (enabled: boolean) =>
     request<{ enabled: boolean }>('/system/autostart', { method: 'POST', body: JSON.stringify({ enabled }) }),
   restart: () => request<{ ok: boolean }>('/system/restart', { method: 'POST' }),
+  setPort: (port: number) =>
+    request<{ ok: boolean; message: string }>('/system/port', { method: 'POST', body: JSON.stringify({ port }) }),
+  getVersion: () =>
+    request<{ version: string; name: string; serviceId: string; webPort: number }>('/version'),
+  checkUpdate: () =>
+    request<{ current: string; latest: string; hasUpdate: boolean; url: string }>('/version/latest'),
   exportConfig: async (password?: string) => {
     const token = getToken()
     const params = password ? `?password=${encodeURIComponent(password)}` : ''
@@ -71,6 +79,11 @@ export const systemApi = {
     a.href = url; a.download = filename; a.click()
     URL.revokeObjectURL(url)
   },
+  importSubscription: (url: string, raw: string) =>
+    request<{ ok: boolean; total: number; imported: number; skipped: number }>('/subscription/import', {
+      method: 'POST',
+      body: JSON.stringify({ url, raw }),
+    }),
   importConfig: async (file: File, password?: string) => {
     const token = getToken()
     const params = password ? `?password=${encodeURIComponent(password)}` : ''
@@ -86,6 +99,23 @@ export const systemApi = {
     return res.json() as Promise<{ ok: boolean; servers: number; proxies: number }>
   },
 }
+
+
+// --- Subscriptions ---
+
+export const subApi = {
+  list: () => request<import('../types').Subscription[]>('/subscriptions'),
+  importSub: (url: string, raw: string, name?: string) =>
+    request<{ ok: boolean; total: number; imported: number; updated: number; subId: string }>('/subscription/import', {
+      method: 'POST',
+      body: JSON.stringify({ url, raw, name }),
+    }),
+  deleteSub: (id: string, removeNodes: boolean) =>
+    request<{ ok: boolean }>(`/subscriptions/${id}`, { method: 'DELETE', body: JSON.stringify({ removeNodes }) }),
+  refreshSub: (id: string) =>
+    request<{ ok: boolean; imported: number; updated: number; total: number }>(`/subscriptions/${id}/refresh`, { method: 'POST' }),
+}
+
 
 // --- Servers ---
 

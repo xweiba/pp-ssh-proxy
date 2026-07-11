@@ -30,19 +30,59 @@ func NewRouter(pm *manager.ProxyManager, cfg *models.ConfigFile) *gin.Engine {
 
 	// Public endpoints (no auth required)
 	r.GET("/api/version", func(c *gin.Context) {
-		c.JSON(200, gin.H{"version": Version, "name": "PP-SSH Proxy"})
+		cfg := c.MustGet("config").(*models.ConfigFile)
+		sid := ""
+		if len(cfg.JWTSecret) >= 16 {
+			sid = cfg.JWTSecret[:16]
+		}
+		c.JSON(200, gin.H{
+			"version":   Version,
+			"name":      "PP-Proxy",
+			"serviceId": sid,
+			"webPort":   cfg.WebPort,
+		})
 	})
+	r.GET("/api/version/latest", HandleVersionCheck)
 	r.POST("/api/auth/login", HandleLogin)
 	r.GET("/api/auth/check", HandleCheckAuth)
 	r.POST("/api/auth/change-password", HandleChangePassword)
+	r.POST("/api/auth/toggle", HandleToggleAuth)
+	r.GET("/api/auth/status", HandleGetAuthStatus)
+	r.GET("/api/browser/status", HandleGetBrowser)
+	r.POST("/api/browser/toggle", HandleToggleBrowser)
 
-	// System endpoints (export/import are public since they have their own password)
+	// Subscription management
+	r.POST("/api/subscription/import", HandleSubscriptionImport)
+	r.GET("/api/subscriptions", HandleListSubs)
+	r.DELETE("/api/subscriptions/:id", HandleDeleteSub)
+	r.POST("/api/subscriptions/:id/refresh", HandleRefreshSub)
+
+	// System endpoints (export/import have their own password)
 	r.GET("/api/system/export", HandleExport)
 	r.POST("/api/system/import", HandleImport)
 	// Protected system endpoints
 	r.GET("/api/system/autostart", HandleGetAutoStart)
 	r.POST("/api/system/autostart", HandleSetAutoStart)
 	r.POST("/api/system/restart", HandleRestart)
+	r.POST("/api/system/port", HandleSetPort)
+	r.POST("/api/system/reset", HandleResetConfig)
+
+	// System proxy
+	r.GET("/api/sysproxy/status", HandleGetSysProxy)
+	r.POST("/api/sysproxy/toggle", HandleSetSysProxy)
+
+	// Smart proxy
+	smart := &SmartHandler{Manager: pm}
+	r.GET("/api/smart/status", smart.GetSmartStatus)
+	r.POST("/api/smart/start", smart.StartSmartProxy)
+	r.POST("/api/smart/stop", smart.StopSmartProxy)
+
+	// Route overrides & connections
+	r.GET("/api/routes/overrides", HandleGetOverrides)
+	r.POST("/api/routes/overrides", HandleSetOverride)
+	r.DELETE("/api/routes/overrides", HandleDeleteOverride)
+	r.GET("/api/connections", HandleGetConnections)
+	r.GET("/api/connections/:id", HandleGetConnection)
 
 	// Apply auth middleware to all protected routes
 	protected := r.Group("/api")

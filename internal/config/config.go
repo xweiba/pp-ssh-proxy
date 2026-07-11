@@ -146,7 +146,13 @@ func LoadOrInit() (*models.ConfigFile, bool, error) {
 		cfg.JWTSecret = randomHex(32)
 		isNew = true
 	}
+	if cfg.WebPort == 0 {
+		cfg.WebPort = 8080
+		isNew = true
+	}
 	if isNew {
+		cfg.AuthEnabled = false
+		cfg.BrowserOpen = true // default: no password
 		if err := Save(cfg); err != nil {
 			return nil, false, err
 		}

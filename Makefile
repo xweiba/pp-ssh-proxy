@@ -1,6 +1,6 @@
 .PHONY: dev build release clean install-deps macos-pkg linux-pkg windows-pkg
 
-BINARY=pp-ssh-proxy
+BINARY=pp-proxy
 VERSION=1.0.0
 LDFLAGS=-ldflags "-X main.version=$(VERSION)"
 
@@ -29,18 +29,24 @@ release: clean
 # === macOS .app bundle ===
 
 macos-pkg: build
-	@mkdir -p dist/PP-SSH-Proxy.app/Contents/{MacOS,Resources}
-	@cp $(BINARY) dist/PP-SSH-Proxy.app/Contents/MacOS/
-	@echo '<?xml version="1.0" encoding="UTF-8"?>' > dist/PP-SSH-Proxy.app/Contents/Info.plist
-	@echo '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' >> dist/PP-SSH-Proxy.app/Contents/Info.plist
-	@echo '<plist version="1.0"><dict>' >> dist/PP-SSH-Proxy.app/Contents/Info.plist
-	@echo '<key>CFBundleName</key><string>PP-SSH Proxy</string>' >> dist/PP-SSH-Proxy.app/Contents/Info.plist
-	@echo '<key>CFBundleIdentifier</key><string>com.pp-ssh-proxy.manager</string>' >> dist/PP-SSH-Proxy.app/Contents/Info.plist
-	@echo '<key>CFBundleVersion</key><string>$(VERSION)</string>' >> dist/PP-SSH-Proxy.app/Contents/Info.plist
-	@echo '<key>CFBundleExecutable</key><string>$(BINARY)</string>' >> dist/PP-SSH-Proxy.app/Contents/Info.plist
-	@echo '<key>LSUIElement</key><true/>' >> dist/PP-SSH-Proxy.app/Contents/Info.plist
-	@echo '</dict></plist>' >> dist/PP-SSH-Proxy.app/Contents/Info.plist
-	@echo "✓ macOS .app bundle created in dist/PP-SSH-Proxy.app"
+	@mkdir -p dist/PP-Proxy.app/Contents/{MacOS,Resources}
+	@cp $(BINARY) dist/PP-Proxy.app/Contents/MacOS/
+	@echo '<?xml version="1.0" encoding="UTF-8"?>' > dist/PP-Proxy.app/Contents/Info.plist
+	@echo '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' >> dist/PP-Proxy.app/Contents/Info.plist
+	@echo '<plist version="1.0"><dict>' >> dist/PP-Proxy.app/Contents/Info.plist
+	@echo '<key>CFBundleName</key><string>PP-SSH Proxy</string>' >> dist/PP-Proxy.app/Contents/Info.plist
+	@echo '<key>CFBundleIdentifier</key><string>com.pp-ssh-proxy.manager</string>' >> dist/PP-Proxy.app/Contents/Info.plist
+	@echo '<key>CFBundleVersion</key><string>$(VERSION)</string>' >> dist/PP-Proxy.app/Contents/Info.plist
+	@echo '<key>CFBundleExecutable</key><string>$(BINARY)</string>' >> dist/PP-Proxy.app/Contents/Info.plist
+	@echo '<key>LSUIElement</key><true/>' >> dist/PP-Proxy.app/Contents/Info.plist
+	@echo '<key>CFBundleShortVersionString</key><string>$(VERSION)</string>' >> dist/PP-Proxy.app/Contents/Info.plist
+	@echo '</dict></plist>' >> dist/PP-Proxy.app/Contents/Info.plist
+	@# Ad-hoc sign (free, no developer account needed)
+	@codesign --force --deep -s - dist/PP-Proxy.app 2>/dev/null || true
+	@# Package as zip (avoids quarantine)
+	@cd dist && rm -f PP-Proxy-macOS-arm64.zip && zip -r PP-Proxy-macOS-arm64.zip PP-Proxy.app
+	@echo "✓ macOS .app (ad-hoc signed) → dist/PP-Proxy-macOS-arm64.zip"
+	@echo "  First launch: right-click the app → Open (or run: xattr -cr PP-Proxy.app)"
 
 # === Linux package (.tar.gz with install script) ===
 

@@ -3,7 +3,7 @@ export type Lang = 'zh' | 'en'
 export const t: Record<Lang, Record<string, string>> = {
   zh: {
     // Sidebar
-    'sidebar.title': 'PP-SSH Proxy',
+    'sidebar.title': 'PP-Proxy',
     'sidebar.dashboard': '仪表盘',
     'sidebar.servers': '服务器',
     'sidebar.settings': '设置',
@@ -52,6 +52,7 @@ export const t: Record<Lang, Record<string, string>> = {
     'servers.notTested': '—',
     'servers.delete.title': '删除服务器',
     'servers.delete.message': '删除此服务器将导致依赖它的所有代理失效。',
+    'servers.delete.confirm': '删除',
     'servers.loading': '加载中...',
 
     // Server Editor
@@ -151,7 +152,7 @@ export const t: Record<Lang, Record<string, string>> = {
     'settings.restartRedirect': '即将跳转到登录页面...',
 
     // Login
-    'login.title': 'PP-SSH Proxy',
+    'login.title': 'PP-Proxy',
     'login.subtitle': '请输入密码',
     'login.password': '密码',
     'login.placeholder': '输入密码',
@@ -204,7 +205,7 @@ export const t: Record<Lang, Record<string, string>> = {
   },
 
   en: {
-    'sidebar.title': 'PP-SSH Proxy',
+    'sidebar.title': 'PP-Proxy',
     'sidebar.dashboard': 'Dashboard',
     'sidebar.servers': 'Servers',
     'sidebar.settings': 'Settings',
@@ -251,6 +252,7 @@ export const t: Record<Lang, Record<string, string>> = {
     'servers.notTested': '—',
     'servers.delete.title': 'Delete Server',
     'servers.delete.message': 'Deleting this server will break any proxies that depend on it.',
+    'servers.delete.confirm': 'Delete',
     'servers.loading': 'Loading...',
 
     'serverEditor.add': 'Add Server',
@@ -346,7 +348,7 @@ export const t: Record<Lang, Record<string, string>> = {
     'settings.restartDone': 'Restart complete!',
     'settings.restartRedirect': 'Redirecting to login...',
 
-    'login.title': 'PP-SSH Proxy',
+    'login.title': 'PP-Proxy',
     'login.subtitle': 'Enter password',
     'login.password': 'Password',
     'login.placeholder': 'Enter password',
