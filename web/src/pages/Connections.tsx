@@ -7,6 +7,138 @@ function fmtDur(d: number) { if(d<1e6)return d>0?d+'ms':'—'; return (d/1e6).to
 function fmtSpeed(mbps: number) { return mbps<1?(mbps*1000).toFixed(1)+'Kbps':mbps.toFixed(1)+'Mbps' }
 function fmtTime(t: string) { return new Date(t).toLocaleTimeString() }
 
+function DetailModal({ conn, onClose }: { conn: ConnRecord; onClose: () => void }) {
+  const [step, setStep] = useState(0)
+  const totalSteps = (conn.routeHistory?.length || 0) + 2
+
+  useEffect(() => {
+    setStep(0)
+    const timer = setInterval(() => setStep(s => { if (s >= totalSteps) { clearInterval(timer); return s } return s + 1 }), 400)
+    return () => clearInterval(timer)
+  }, [conn.id, totalSteps])
+
+  const history = conn.routeHistory || []
+  const winnerIdx = history.map((h,i) => h.success ? i : -1).filter(i => i>=0).pop() ?? 0
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center" onClick={onClose}>
+      <div className="absolute inset-0 bg-black/80 backdrop-blur-md" onClick={onClose} />
+      <div className="relative bg-slate-900 border border-slate-700/50 rounded-3xl p-8 w-full max-w-2xl mx-4 shadow-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()} style={{animation:'modalIn 0.4s cubic-bezier(0.16,1,0.3,1)'}}>
+
+        {/* Header */}
+        <div className="flex items-center justify-between mb-8">
+          <div>
+            <div className="flex items-center gap-3 mb-1">
+              <div className={`w-2.5 h-2.5 rounded-full ${conn.status==='active'?'bg-emerald-400 shadow-[0_0_8px_rgba(0,212,170,0.6)] animate-pulse':'bg-slate-600'}`} />
+              <h2 className="text-xl font-bold text-white">{conn.domain}</h2>
+            </div>
+            <code className="text-xs text-slate-500">{conn.target}</code>
+          </div>
+          <button onClick={onClose} className="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-700 transition-all">✕</button>
+        </div>
+
+        {/* Routing Flow Animation */}
+        <div className="mb-8">
+          <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-5">智能路由决策流程</div>
+
+          <div className="relative pl-8">
+            {/* Vertical line */}
+            <div className="absolute left-[13px] top-2 bottom-2 w-px bg-slate-700/50" />
+
+            {/* Step 0: Request */}
+            <FlowStep i={0} current={step} icon="📥" title="请求到达" desc={`SOCKS5 → Smart Router → ${conn.domain}`} />
+
+            {/* Step 1: Cache check */}
+            <FlowStep i={1} current={step} icon="🔍" title="域名缓存查询" desc="检查该域名之前的路由记录..." highlight={history.length > 0} />
+
+            {/* Route attempts */}
+            {history.map((h, i) => (
+              <FlowStep key={i} i={i+2} current={step}
+                icon={h.success ? '✅' : '❌'}
+                title={`${h.nodeName}`}
+                desc={h.success ? `连接成功 · 延迟 ${fmtDur(h.latency)}` : '连接失败 · 尝试下一个'}
+                highlight={i === winnerIdx}
+                success={h.success}
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* Concurrent testing visualization */}
+        {history.length > 1 && (
+          <div className="mb-8 p-5 bg-slate-800/30 rounded-2xl border border-slate-700/30">
+            <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-4">并发节点探测</div>
+            <div className="space-y-2">
+              {history.map((h, i) => (
+                <div key={i}
+                  className={`flex items-center gap-3 p-2.5 rounded-xl transition-all duration-500 ${
+                    step > i+1 ? (h.success ? 'bg-emerald-500/5 border border-emerald-500/10' : 'bg-red-500/5 border border-red-500/10 opacity-40') : 'bg-slate-800/20 opacity-0'
+                  }`}
+                  style={{ animation: step > i+1 ? `revealRow 0.4s ease-out ${(i)*0.1}s both` : 'none' }}>
+                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm shrink-0 ${
+                    step > i+1 ? (h.success ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400') : 'bg-slate-700'
+                  }`}>
+                    {step > i+1 ? (h.success ? '✓' : '✗') : '···'}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between">
+                      <span className={`text-sm font-medium truncate ${step > i+1 ? (h.success ? 'text-white' : 'text-slate-500') : 'text-slate-600'}`}>{h.nodeName}</span>
+                      {step > i+1 && (
+                        <span className={`text-xs font-mono ${h.success ? 'text-emerald-400' : 'text-red-400'}`}>{fmtDur(h.latency)}</span>
+                      )}
+                    </div>
+                    {step <= i+1 && step > i && (
+                      <div className="mt-1.5 h-1 bg-slate-700 rounded-full overflow-hidden">
+                        <div className="h-full bg-blue-400 rounded-full animate-[progress_1.5s_ease-in-out_infinite]" style={{width:'60%'}} />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Stats */}
+        <div className="grid grid-cols-4 gap-3 text-center">
+          {[
+            {l:'延迟',v:fmtDur(conn.latency),c:'text-white'},
+            {l:'下载',v:fmtSpeed(conn.speedIn),c:'text-emerald-400'},
+            {l:'上传',v:fmtSpeed(conn.speedOut),c:'text-blue-400'},
+            {l:'节点',v:conn.currentNodeName?.slice(0,12)||'—',c:'text-white'},
+          ].map(s => (
+            <div key={s.l} className="p-3 bg-slate-800/30 rounded-xl">
+              <div className={`text-lg font-bold font-mono ${s.c} truncate`}>{s.v}</div>
+              <div className="text-[10px] text-slate-500 mt-1">{s.l}</div>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-6 pt-4 border-t border-slate-800/50 text-center text-[11px] text-slate-600">
+          {conn.status==='active' ? '🔵 连接活跃中 · 实时更新' : `⏱ ${fmtTime(conn.timestamp)} 关闭`}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function FlowStep({i, current, icon, title, desc, highlight, success}: {i:number;current:number;icon:string;title:string;desc:string;highlight?:boolean;success?:boolean}) {
+  const visible = current >= i
+  return (
+    <div className={`flex items-start gap-4 py-3 transition-all duration-500 ${visible?'opacity-100 translate-x-0':'opacity-0 -translate-x-4'}`}>
+      <div className={`w-7 h-7 rounded-full flex items-center justify-center text-sm shrink-0 mt-0.5 transition-all duration-300 ${
+        visible ? (success===false ? 'bg-red-500/20 text-red-400' : highlight ? 'bg-emerald-500/20 text-emerald-400 shadow-[0_0_12px_rgba(0,212,170,0.3)]' : 'bg-slate-700 text-slate-300') : 'bg-slate-800'
+      }`}>
+        {icon}
+      </div>
+      <div className="flex-1 min-w-0">
+        <div className={`text-sm font-medium transition-colors ${visible ? (highlight ? 'text-emerald-400' : 'text-white') : 'text-slate-600'}`}>{title}</div>
+        <div className="text-[11px] text-slate-500 mt-0.5">{desc}</div>
+      </div>
+    </div>
+  )
+}
+
 export default function Connections() {
   const [conns, setConns] = useState<ConnRecord[]>([])
   const [selected, setSelected] = useState<ConnRecord|null>(null)
@@ -28,7 +160,7 @@ export default function Connections() {
   }, [paused])
 
   const active = conns.filter(c => c.status === 'active')
-  const recent = conns.filter(c => c.status === 'closed').slice(0, 80)
+  const recent = conns.filter(c => c.status === 'closed').slice(0, 50)
 
   return (
     <div className="animate-slide-up space-y-6">
@@ -82,68 +214,7 @@ export default function Connections() {
         </div>
       )}
 
-      {/* Detail Modal with animation */}
-      {selected && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center" onClick={() => setSelected(null)}>
-          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm animate-[fadeIn_0.2s_ease-out]" onClick={() => setSelected(null)} />
-          <div className="relative bg-slate-900 border border-slate-700 rounded-2xl p-6 w-full max-w-md mx-4 shadow-2xl animate-[slideIn_0.25s_ease-out] max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-5">
-              <h3 className="text-lg font-bold text-white truncate">{selected.domain}</h3>
-              <button onClick={() => setSelected(null)} className="p-1 rounded-lg text-slate-500 hover:text-white hover:bg-slate-800 transition-colors">✕</button>
-            </div>
-
-            {/* Connection info */}
-            <div className="grid grid-cols-2 gap-3 mb-5 text-sm">
-              <div className="p-3 bg-slate-800/50 rounded-xl"><div className="text-[10px] text-slate-500 mb-0.5">目标</div><code className="text-slate-300 text-xs break-all">{selected.target}</code></div>
-              <div className="p-3 bg-slate-800/50 rounded-xl"><div className="text-[10px] text-slate-500 mb-0.5">当前节点</div><span className="text-white">{selected.currentNodeName||'—'}</span></div>
-              <div className="p-3 bg-slate-800/50 rounded-xl"><div className="text-[10px] text-slate-500 mb-0.5">延迟</div><span className="text-white font-mono">{fmtDur(selected.latency)}</span></div>
-              <div className="p-3 bg-slate-800/50 rounded-xl"><div className="text-[10px] text-slate-500 mb-0.5">速度</div><span className="text-emerald-400 font-mono">{fmtSpeed(selected.speedIn)} ↓ {fmtSpeed(selected.speedOut)} ↑</span></div>
-            </div>
-
-            {/* Route path visualization */}
-            <div>
-              <div className="text-[10px] text-slate-500 uppercase tracking-wider mb-3 font-semibold">路由路径</div>
-              {selected.routeHistory && selected.routeHistory.length > 0 ? (
-                <div className="space-y-0">
-                  {selected.routeHistory.map((step, i) => (
-                    <div key={i} className="flex items-center gap-3 py-2.5 border-b border-slate-800/30 last:border-0">
-                      {/* Step number + line */}
-                      <div className="flex flex-col items-center">
-                        <div className={`w-2 h-2 rounded-full ${step.success?'bg-emerald-400':'bg-red-400'}`} />
-                        {i < selected.routeHistory.length-1 && <div className="w-px h-6 bg-slate-700 mt-0.5" />}
-                      </div>
-                      {/* Step info */}
-                      <div className="flex-1">
-                        <div className="flex items-center justify-between">
-                          <span className={`text-sm font-medium ${step.success?'text-white':'text-slate-400'}`}>{step.nodeName}</span>
-                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${step.success?'bg-emerald-500/10 text-emerald-400':'bg-red-500/10 text-red-400'}`}>
-                            {step.success ? '成功' : '失败'}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-3 mt-0.5 text-[10px] text-slate-500">
-                          {step.latency > 0 && <span>延迟: {fmtDur(step.latency)}</span>}
-                          {step.timestamp && <span>{fmtTime(step.timestamp)}</span>}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm text-slate-600 py-4 text-center">无路由记录</p>
-              )}
-            </div>
-
-            <div className="mt-4 pt-3 border-t border-slate-800 text-[10px] text-slate-600">
-              {selected.status === 'active' ? '🟢 活跃连接' : `⏱ 已于 ${fmtTime(selected.timestamp)} 关闭`}
-            </div>
-          </div>
-        </div>
-      )}
-
-      <style>{`
-        @keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
-        @keyframes slideIn { from { opacity:0; transform:translateY(20px) scale(0.95) } to { opacity:1; transform:translateY(0) scale(1) } }
-      `}</style>
+      {selected && <DetailModal conn={selected} onClose={() => setSelected(null)} />}
     </div>
   )
 }
