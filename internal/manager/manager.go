@@ -72,9 +72,7 @@ func (pm *ProxyManager) Start(proxyCfg *models.ProxyConfig, cfg *models.ConfigFi
 
 	// 1. Always add Direct node
 	smartRouter.AddNode("direct", "直连", "direct", &router.DirectDialer{})
-	// SingBox fallback (only used when individual nodes all fail)
-	smartRouter.AddNode("singbox", "代理池", "fallback", &router.SingBoxUpstream{Port: singbox.Port()})
-
+	smartRouter.AddNode("singbox", "代理池", "singbox", &router.SingBoxUpstream{Port: singbox.Port()})
 	// 2. Add SSH chain (if configured with hops)
 	if len(servers) > 0 {
 		chain, err := sshclient.BuildChain(servers)
