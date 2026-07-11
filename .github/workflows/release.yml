@@ -1,0 +1,144 @@
+name: Build & Release
+
+on:
+  push:
+    tags:
+      - 'v*'           # 推送 v1.0.0 等 tag 时触发
+  workflow_dispatch:    # 手动触发
+    inputs:
+      version:
+        description: 'Version (e.g. 1.0.0)'
+        required: true
+
+permissions:
+  contents: write       # 允许创建 Release
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - os: darwin
+            arch: amd64
+          - os: darwin
+            arch: arm64
+          - os: linux
+            arch: amd64
+          - os: linux
+            arch: arm64
+          - os: windows
+            arch: amd64
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Build Frontend
+        run: |
+          cd web
+          npm install
+          npm run build
+
+      - name: Get Version
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "v=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+          else
+            echo "v=${{ inputs.version }}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Build Go Binary
+        env:
+          GOOS: ${{ matrix.os }}
+          GOARCH: ${{ matrix.arch }}
+        run: |
+          EXT=""
+          if [ "$GOOS" = "windows" ]; then EXT=".exe"; fi
+          go build \
+            -ldflags "-X main.version=${{ steps.version.outputs.v }}" \
+            -o "pp-ssh-proxy-${{ steps.version.outputs.v }}-$GOOS-$GOARCH$EXT" .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pp-ssh-proxy-${{ matrix.os }}-${{ matrix.arch }}
+          path: pp-ssh-proxy-*
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pp-ssh-proxy-*
+          merge-multiple: true
+
+      - name: Get Version
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "v=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+          else
+            echo "v=${{ inputs.version }}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Create macOS .app Bundle (arm64)
+        run: |
+          mkdir -p PP-SSH-Proxy.app/Contents/MacOS
+          cp pp-ssh-proxy-${{ steps.version.outputs.v }}-darwin-arm64 PP-SSH-Proxy.app/Contents/MacOS/pp-ssh-proxy
+          chmod +x PP-SSH-Proxy.app/Contents/MacOS/pp-ssh-proxy
+          cat > PP-SSH-Proxy.app/Contents/Info.plist << 'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>CFBundleName</key><string>PP-SSH Proxy</string>
+          <key>CFBundleIdentifier</key><string>com.pp-ssh-proxy.manager</string>
+          <key>CFBundleVersion</key><string>${{ steps.version.outputs.v }}</string>
+          <key>CFBundleExecutable</key><string>pp-ssh-proxy</string>
+          <key>LSUIElement</key><true/>
+          </dict></plist>
+          PLIST
+          zip -r PP-SSH-Proxy-macOS-arm64.zip PP-SSH-Proxy.app
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event_name == 'push' && github.ref_name || format('v{0}', inputs.version) }}
+          name: PP-SSH Proxy v${{ steps.version.outputs.v }}
+          body: |
+            ## PP-SSH Proxy v${{ steps.version.outputs.v }}
+
+            ### 🚀 Quick Start
+            - **macOS**: Download `PP-SSH-Proxy-macOS-arm64.zip`, unzip, double-click the app
+            - **macOS (Intel)**: Download `pp-ssh-proxy-*-darwin-amd64`, run in terminal
+            - **Linux**: Download `pp-ssh-proxy-*-linux-{arch}`, `chmod +x` and run
+            - **Windows**: Download `pp-ssh-proxy-*-windows-amd64.exe`, double-click
+
+            Default password: `admin` (change in Settings)
+
+            ### 📦 Downloads
+            | Platform | Arch | File |
+            |----------|------|------|
+            | macOS | Apple Silicon | PP-SSH-Proxy-macOS-arm64.zip |
+            | macOS | Intel | pp-ssh-proxy-${{ steps.version.outputs.v }}-darwin-amd64 |
+            | Linux | amd64 | pp-ssh-proxy-${{ steps.version.outputs.v }}-linux-amd64 |
+            | Linux | arm64 | pp-ssh-proxy-${{ steps.version.outputs.v }}-linux-arm64 |
+            | Windows | amd64 | pp-ssh-proxy-${{ steps.version.outputs.v }}-windows-amd64.exe |
+
+            ### 🔧 Verify
+            ```bash
+            # Check version
+            ./pp-ssh-proxy -v
+            ```
+          files: |
+            pp-ssh-proxy-*
+            PP-SSH-Proxy-macOS-arm64.zip
+          generate_release_notes: true

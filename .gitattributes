@@ -1,0 +1,19 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+
+# Go files
+*.go text eol=lf
+
+# Web files
+*.ts text eol=lf
+*.tsx text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.json text eol=lf
+*.js text eol=lf
+
+# Binary
+*.exe binary
+*.app binary
+*.tar.gz binary
+pp-ssh-proxy binary
