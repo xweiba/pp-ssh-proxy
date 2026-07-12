@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"ssh-proxy/internal/config"
+	"ssh-proxy/internal/logger"
 	"ssh-proxy/internal/models"
-	"ssh-proxy/internal/router"
 	sshclient "ssh-proxy/internal/ssh"
 
 	"github.com/gin-gonic/gin"
@@ -139,50 +139,51 @@ func TestServer(c *gin.Context) {
 				err = fmt.Errorf("no valid SSH nodes in chain")
 			}
 		}
-	case "ss":
-		dlr := &router.SSDialer{Server: s.Host, Port: s.Port, Method: s.Method, Password: s.Password}
-		conn, e := dlr.Dial("tcp", "127.0.0.1:1") // just test TCP reachability first
-		if e == nil {
-			conn.Close()
-		}
-		// If SS dial fails, just test TCP
-		if e != nil {
-			conn, e = net.DialTimeout("tcp4", fmt.Sprintf("%s:%d", s.Host, s.Port), 5*time.Second)
-			if e == nil {
-				conn.Close()
-				err = nil
-			} else {
-				err = e
-			}
-		}
-	case "trojan":
-		dlr := &router.TrojanDialer{Server: s.Host, Port: s.Port, Password: s.Password}
-		conn, e := dlr.Dial("tcp", "127.0.0.1:1")
-		if e == nil {
-			conn.Close()
-		}
-		if e != nil {
-			conn, e = net.DialTimeout("tcp4", fmt.Sprintf("%s:%d", s.Host, s.Port), 5*time.Second)
-			if e == nil {
-				conn.Close()
-				err = nil
-			} else {
-				err = e
-			}
-		}
 	default:
-		// TCP dial test for other protocols
-		conn, e := net.DialTimeout("tcp4", fmt.Sprintf("%s:%d", s.Host, s.Port), 5*time.Second)
+		// For non-SSH protocols, this endpoint checks only the node endpoint's TCP
+		// reachability. Full protocol validation runs through the embedded per-node
+		// engine in the proxy path and in the opt-in live smoke tool.
+		addr := net.JoinHostPort(s.Host, fmt.Sprintf("%d", s.Port))
+		logger.Proxy().Printf("[server-test] node=%s protocol=%s tcp_reachability_start endpoint=%s", s.ID, s.Protocol, addr)
+		conn, e := net.DialTimeout("tcp", addr, 5*time.Second)
 		if e == nil {
 			conn.Close()
+			logger.Proxy().Printf("[server-test] node=%s protocol=%s tcp_reachability_ok endpoint=%s", s.ID, s.Protocol, addr)
+		} else {
+			logger.Proxy().Printf("[server-test] node=%s protocol=%s tcp_reachability_failed endpoint=%s error=%v", s.ID, s.Protocol, addr, e)
 		}
 		err = e
 	}
 
 	if err != nil {
-		c.JSON(http.StatusOK, gin.H{"success": false, "error": err.Error()})
+		c.JSON(http.StatusOK, gin.H{"success": false, "error": err.Error(), "message": "节点 TCP 连通性测试失败；完整协议测试请查看代理运行日志或 smoke 工具"})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": "连接成功"})
+	c.JSON(http.StatusOK, gin.H{"success": true, "message": "节点 TCP 连通性测试成功；非 SSH 协议会在实际代理请求中通过 embedded-singbox 完整握手"})
+}
+
+// RenameServer updates only the display name of a node, preserving protocol secrets and endpoint fields.
+func RenameServer(c *gin.Context) {
+	cfg := c.MustGet("config").(*models.ConfigFile)
+	id := c.Param("id")
+	var req struct {
+		Name string `json:"name"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || req.Name == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "name required"})
+		return
+	}
+	s := config.GetServer(cfg, id)
+	if s == nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "server not found"})
+		return
+	}
+	s.Name = req.Name
+	s.UpdatedAt = time.Now()
+	if err := config.Save(cfg); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "save config: " + err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, s)
 }

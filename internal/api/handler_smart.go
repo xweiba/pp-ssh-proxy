@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"ssh-proxy/internal/config"
+	"ssh-proxy/internal/logger"
 	"ssh-proxy/internal/manager"
 	"ssh-proxy/internal/models"
 
@@ -24,17 +25,30 @@ func (h *SmartHandler) GetSmartStatus(c *gin.Context) {
 	if sp.Type == "" {
 		sp.Type = "socks5"
 	}
+	status := h.Manager.Status("_smart_")
 	c.JSON(http.StatusOK, gin.H{
-		"enabled":   sp.Enabled,
-		"port":      sp.Port,
-		"type":      sp.Type,
-		"lanAccess": sp.LanAccess,
+		"enabled":           status.Running,
+		"running":           status.Running,
+		"configuredEnabled": sp.Enabled,
+		"port":              sp.Port,
+		"type":              sp.Type,
+		"lanAccess":         sp.LanAccess,
 	})
 }
 
 // StartSmartProxy starts the smart proxy.
 func (h *SmartHandler) StartSmartProxy(c *gin.Context) {
 	cfg := c.MustGet("config").(*models.ConfigFile)
+	if status := h.Manager.Status("_smart_"); status.Running {
+		cfg.SmartProxy.Enabled = true
+		if err := config.Save(cfg); err != nil {
+			logger.App().Printf("[api] smart start save config failed: %v", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"ok": true, "alreadyRunning": true})
+		return
+	}
 	if cfg.SmartProxy.Port == 0 {
 		cfg.SmartProxy.Port = 1080
 	}
@@ -55,12 +69,17 @@ func (h *SmartHandler) StartSmartProxy(c *gin.Context) {
 	}
 
 	if err := h.Manager.Start(proxyCfg, cfg); err != nil {
+		logger.App().Printf("[api] smart start failed port=%d type=%s error=%v", proxyCfg.LocalPort, proxyCfg.Type, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
 	cfg.SmartProxy.Enabled = true
-	config.Save(cfg)
+	if err := config.Save(cfg); err != nil {
+		logger.App().Printf("[api] smart start save config failed: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
 
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
@@ -69,10 +88,17 @@ func (h *SmartHandler) StartSmartProxy(c *gin.Context) {
 func (h *SmartHandler) StopSmartProxy(c *gin.Context) {
 	cfg := c.MustGet("config").(*models.ConfigFile)
 	if err := h.Manager.Stop("_smart_"); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
+		if status := h.Manager.Status("_smart_"); status.Running {
+			logger.App().Printf("[api] smart stop failed: %v", err)
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
 	}
 	cfg.SmartProxy.Enabled = false
-	config.Save(cfg)
+	if err := config.Save(cfg); err != nil {
+		logger.App().Printf("[api] smart stop save config failed: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }

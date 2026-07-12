@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"ssh-proxy/internal/buildfeatures"
 	"ssh-proxy/internal/manager"
 	"ssh-proxy/internal/models"
 
@@ -25,6 +26,7 @@ func NewRouter(pm *manager.ProxyManager, cfg *models.ConfigFile) *gin.Engine {
 	// Inject config into context (before auth so login can access it)
 	r.Use(func(c *gin.Context) {
 		c.Set("config", cfg)
+		c.Set("manager", pm)
 		c.Next()
 	})
 
@@ -36,10 +38,11 @@ func NewRouter(pm *manager.ProxyManager, cfg *models.ConfigFile) *gin.Engine {
 			sid = cfg.JWTSecret[:16]
 		}
 		c.JSON(200, gin.H{
-			"version":   Version,
-			"name":      "PP-Proxy",
-			"serviceId": sid,
-			"webPort":   cfg.WebPort,
+			"version":       Version,
+			"name":          "PP-Proxy",
+			"serviceId":     sid,
+			"webPort":       cfg.WebPort,
+			"buildFeatures": buildfeatures.Map(),
 		})
 	})
 	r.GET("/api/version/latest", HandleVersionCheck)
@@ -53,7 +56,12 @@ func NewRouter(pm *manager.ProxyManager, cfg *models.ConfigFile) *gin.Engine {
 
 	// Subscription management
 	r.POST("/api/subscription/import", HandleSubscriptionImport)
+	// Compatibility alias for clients that use the plural resource path.
+	r.POST("/api/subscriptions/import", HandleSubscriptionImport)
 	r.GET("/api/subscriptions", HandleListSubs)
+	r.GET("/api/subscription/config", HandleSubscriptionConfig)
+	r.PUT("/api/subscription/config", HandleUpdateSubscriptionConfig)
+	r.PUT("/api/subscriptions/:id", HandleUpdateSub)
 	r.DELETE("/api/subscriptions/:id", HandleDeleteSub)
 	r.POST("/api/subscriptions/:id/refresh", HandleRefreshSub)
 
@@ -79,11 +87,24 @@ func NewRouter(pm *manager.ProxyManager, cfg *models.ConfigFile) *gin.Engine {
 
 	// Route overrides & connections
 	r.GET("/api/routes/overrides", HandleGetOverrides)
+	r.GET("/api/routes/rules", HandleListRouteRules)
+	r.POST("/api/routes/rules", HandleCreateRouteRule)
+	r.PUT("/api/routes/rules/:id", HandleUpdateRouteRule)
+	r.DELETE("/api/routes/rules/:id", HandleDeleteRouteRule)
+	r.POST("/api/routes/rules/validate", HandleValidateRouteRule)
+	runtimeRoutes := &RouteRuntimeHandler{Manager: pm}
+	r.GET("/api/routes/traces", runtimeRoutes.GetTraces)
+	r.GET("/api/routes/traces/:id", runtimeRoutes.GetTrace)
+	r.GET("/api/routes/health", runtimeRoutes.GetHealth)
 	r.POST("/api/routes/overrides", HandleSetOverride)
 	r.DELETE("/api/routes/overrides", HandleDeleteOverride)
 	r.GET("/api/connections", HandleGetConnections)
 	r.GET("/api/connections/:id", HandleGetConnection)
+	r.GET("/api/traffic/samples", HandleTrafficSamples)
 	r.GET("/api/speed/:id", HandleSpeedTest)
+	r.POST("/api/speed/all", HandleSpeedTestAll)
+	r.GET("/api/logs", HandleListLogs)
+	r.GET("/api/logs/:name", HandleGetLog)
 
 	// Apply auth middleware to all protected routes
 	protected := r.Group("/api")
@@ -94,6 +115,7 @@ func NewRouter(pm *manager.ProxyManager, cfg *models.ConfigFile) *gin.Engine {
 		protected.GET("/servers/:id", GetServer)
 		protected.POST("/servers", CreateServer)
 		protected.PUT("/servers/:id", UpdateServer)
+		protected.PATCH("/servers/:id/name", RenameServer)
 		protected.DELETE("/servers/:id", DeleteServer)
 		protected.POST("/servers/:id/test", TestServer)
 	}

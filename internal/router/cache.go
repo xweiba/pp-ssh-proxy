@@ -7,22 +7,22 @@ import (
 
 // DomainEntry records the best known route for a domain.
 type DomainEntry struct {
-	BestNode    string        // "direct" | node ID
-	BestName    string        // display name
+	BestNode    string // "direct" | node ID
+	BestName    string // display name
 	Latency     time.Duration
 	Throughput  float64 // Mbps
 	Hits        int64
 	LastTried   time.Time
 	LastSuccess time.Time
-	Failures    int     // consecutive failures
+	Failures    int // consecutive failures
 }
 
 // DomainCache is a thread-safe cache of domain → best route mappings.
 // Max 5000 entries, LRU eviction when full.
 type DomainCache struct {
-	mu       sync.RWMutex
-	entries  map[string]*DomainEntry
-	maxSize  int
+	mu      sync.RWMutex
+	entries map[string]*DomainEntry
+	maxSize int
 }
 
 func NewDomainCache(maxSize int) *DomainCache {
@@ -91,6 +91,18 @@ func (c *DomainCache) Evict(domain string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.entries, domain)
+}
+
+// EvictIf removes a domain entry only when it still points at the expected node.
+func (c *DomainCache) EvictIf(domain, node string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e, ok := c.entries[domain]
+	if !ok || e.BestNode != node {
+		return false
+	}
+	delete(c.entries, domain)
+	return true
 }
 
 // Stats returns total entries and top entries by hits.

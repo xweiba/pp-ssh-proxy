@@ -18,9 +18,12 @@ import (
 	"time"
 
 	"ssh-proxy/internal/api"
+	"ssh-proxy/internal/buildfeatures"
 	"ssh-proxy/internal/config"
+	"ssh-proxy/internal/logger"
 	"ssh-proxy/internal/manager"
 	"ssh-proxy/internal/models"
+	"ssh-proxy/internal/subscription"
 )
 
 //go:embed web/dist/*
@@ -31,7 +34,11 @@ var version = "1.0.0"
 
 func main() {
 	log.SetFlags(log.LstdFlags | log.Lshortfile)
+	if err := logger.Init(); err != nil {
+		log.Printf("Warning: could not init file logs: %v", err)
+	}
 	api.Version = version
+	logBuildFeatures()
 
 	// Handle --version / -v
 	if len(os.Args) > 1 && (os.Args[1] == "-v" || os.Args[1] == "--version" || os.Args[1] == "version") {
@@ -53,7 +60,7 @@ func main() {
 	if isNew {
 		log.Printf("New config created at %s", cfgPath)
 	}
-	log.Printf("Password: %s (delete ~/.ssh-proxy/password to reset)", config.ReadPassword())
+	log.Printf("Password: %s (delete %s/password to reset)", config.ReadPassword(), config.DisplayDir())
 
 	// Create proxy manager
 	pm := manager.New()
@@ -67,10 +74,13 @@ func main() {
 
 	// Auto-start enabled proxies
 	// Load route overrides into smart router
-	
+
 	// Load route overrides for smart routing
 	loadOverridesFromFile(cfg)
 	autoStart(pm, cfg)
+
+	refreshCtx, stopRefresh := context.WithCancel(context.Background())
+	subscription.StartAutoRefresh(refreshCtx, cfg)
 
 	// Find an available port, starting from configured WebPort
 	port := cfg.WebPort
@@ -122,16 +132,31 @@ func main() {
 	<-quit
 
 	log.Println("Shutting down...")
-	pm.Shutdown()
-
+	stopRefresh()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	if err := srv.Shutdown(ctx); err != nil {
 		log.Fatalf("shutdown error: %v", err)
 	}
+	pm.Shutdown()
 
 	log.Println("Goodbye!")
+}
+
+func logBuildFeatures() {
+	summary := buildfeatures.Summary()
+	log.Printf("Build features: %s", summary)
+	logger.App().Printf("[build] %s", summary)
+	logger.Proxy().Printf("[build] %s", summary)
+	missing := buildfeatures.MissingRuntimeTags()
+	if len(missing) == 0 {
+		return
+	}
+	warning := fmt.Sprintf("binary missing Go build tags %s; protocol transports require %s (uTLS/Reality, V2Ray gRPC, and V2Ray QUIC). Restart with: go run -tags \"%s\" .", strings.Join(missing, ","), buildfeatures.TagsArg(), buildfeatures.TagsArg())
+	log.Printf("WARNING: %s", warning)
+	logger.App().Printf("[build] warning=%q", warning)
+	logger.Proxy().Printf("[build] warning=%q", warning)
 }
 
 // findAvailablePort tries to find a free port starting from basePort.
@@ -213,6 +238,29 @@ func loadOverridesFromFile(cfg *models.ConfigFile) {
 }
 
 func autoStart(pm *manager.ProxyManager, cfg *models.ConfigFile) {
+	if cfg.SmartProxy.Enabled {
+		if cfg.SmartProxy.Port == 0 {
+			cfg.SmartProxy.Port = 1080
+		}
+		if cfg.SmartProxy.Type == "" {
+			cfg.SmartProxy.Type = "socks5"
+		}
+		proxyCfg := &models.ProxyConfig{
+			ID:        "_smart_",
+			Name:      "Smart Proxy",
+			Type:      models.ProxyType(cfg.SmartProxy.Type),
+			LocalPort: cfg.SmartProxy.Port,
+			LanAccess: cfg.SmartProxy.LanAccess,
+			AuthUser:  cfg.SmartProxy.AuthUser,
+			AuthPass:  cfg.SmartProxy.AuthPass,
+			Hops:      []models.Hop{},
+		}
+		log.Printf("Auto-starting smart proxy on port %d", proxyCfg.LocalPort)
+		if err := pm.Start(proxyCfg, cfg); err != nil {
+			log.Printf("Failed to auto-start smart proxy: %v", err)
+		}
+	}
+
 	for i := range cfg.Proxies {
 		p := &cfg.Proxies[i]
 		if !p.Enabled {

@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"runtime"
 
+	"ssh-proxy/internal/config"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -204,8 +206,10 @@ func disableWindowsAutoStart() error {
 // --- Helpers ---
 
 func logPath(name string) string {
-	home, _ := os.UserHomeDir()
-	dir := filepath.Join(home, ".ssh-proxy")
-	os.MkdirAll(dir, 0700)
-	return filepath.Join(dir, name+".log")
+	path, err := config.FilePath(name + ".log")
+	if err != nil {
+		return name + ".log"
+	}
+	os.MkdirAll(filepath.Dir(path), 0700)
+	return path
 }

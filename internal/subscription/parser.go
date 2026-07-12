@@ -17,26 +17,35 @@ import (
 
 // Node represents a parsed proxy node from any subscription format.
 type Node struct {
-	Name     string `json:"name"`
-	Type     string `json:"type"` // ss, ssr, vmess, vless, trojan, http, socks5
-	Server   string `json:"host"`
-	Port     int    `json:"port"`
-	User     string `json:"user,omitempty"`
-	Password string `json:"password,omitempty"`
-	Method   string `json:"method,omitempty"`   // encryption method for SS/SSR
-	UUID     string `json:"uuid,omitempty"`     // for VMess/VLESS
-	AlterID  int    `json:"alterId,omitempty"`  // for VMess
-	Network  string `json:"network,omitempty"`  // ws, tcp, grpc
-	Path     string `json:"path,omitempty"`     // ws path
-	Flow     string `json:"flow,omitempty"`
-	Host           string `json:"hostHeader,omitempty"`
-	RealityPubKey  string `json:"realityPubKey,omitempty"`
-	RealityShortID string `json:"realityShortId,omitempty"`
-	TLS      bool   `json:"tls,omitempty"`
-	SkipCert bool   `json:"skipCertVerify,omitempty"`
+	Name           string   `json:"name"`
+	Type           string   `json:"type"` // ss, ssr, vmess, vless, trojan, http, socks5
+	Server         string   `json:"host"`
+	Port           int      `json:"port"`
+	User           string   `json:"user,omitempty"`
+	Password       string   `json:"password,omitempty"`
+	Method         string   `json:"method,omitempty"`  // encryption method for SS/SSR
+	UUID           string   `json:"uuid,omitempty"`    // for VMess/VLESS
+	AlterID        int      `json:"alterId,omitempty"` // for VMess
+	Network        string   `json:"network,omitempty"` // ws, tcp, grpc
+	Path           string   `json:"path,omitempty"`    // ws path
+	Flow           string   `json:"flow,omitempty"`
+	Security       string   `json:"security,omitempty"`
+	Fingerprint    string   `json:"fingerprint,omitempty"`
+	ALPN           []string `json:"alpn,omitempty"`
+	Host           string   `json:"hostHeader,omitempty"`
+	ServiceName    string   `json:"serviceName,omitempty"`
+	Mode           string   `json:"mode,omitempty"`
+	Obfs           string   `json:"obfs,omitempty"`
+	ObfsPassword   string   `json:"obfsPassword,omitempty"`
+	UpMbps         int      `json:"upMbps,omitempty"`
+	DownMbps       int      `json:"downMbps,omitempty"`
+	RealityPubKey  string   `json:"realityPubKey,omitempty"`
+	RealityShortID string   `json:"realityShortId,omitempty"`
+	TLS            bool     `json:"tls,omitempty"`
+	SkipCert       bool     `json:"skipCertVerify,omitempty"`
 }
 
-var httpClient = &http.Client{Timeout: 15 * time.Second}
+var httpClient = &http.Client{Timeout: 90 * time.Second}
 
 // FetchURL downloads and parses a subscription URL.
 func FetchURL(rawURL string) ([]*models.Server, error) {
@@ -132,25 +141,37 @@ func tryBase64(s string) (string, error) {
 // --- Clash YAML parsing ---
 
 type clashProxy struct {
-	Name     string `yaml:"name"`
-	Type     string `yaml:"type"`
-	Server   string `yaml:"server"`
-	Port     int    `yaml:"port"`
-	Username string `yaml:"username"`
-	Password string `yaml:"password"`
-	UUID     string `yaml:"uuid"`
-	AlterID  int    `yaml:"alterId"`
-	Cipher   string `yaml:"cipher"`
-	Method   string `yaml:"method"`
-	Network  string `yaml:"network"`
-	WSPath   string `yaml:"ws-path"`
-	WSHost   string `yaml:"ws-headers"`
-	TLS      bool   `yaml:"tls"`
-	SkipCert bool   `yaml:"skip-cert-verify"`
-	SNI        string `yaml:"sni"`
-	ServerName string `yaml:"servername"`
+	Name        string            `yaml:"name"`
+	Type        string            `yaml:"type"`
+	Server      string            `yaml:"server"`
+	Port        int               `yaml:"port"`
+	Username    string            `yaml:"username"`
+	Password    string            `yaml:"password"`
+	UUID        string            `yaml:"uuid"`
+	AlterID     int               `yaml:"alterId"`
+	Cipher      string            `yaml:"cipher"`
+	Method      string            `yaml:"method"`
+	Network     string            `yaml:"network"`
+	WSPath      string            `yaml:"ws-path"`
+	WSHost      string            `yaml:"ws-headers"`
+	WSOpts      map[string]any    `yaml:"ws-opts"`
+	GrpcOpts    map[string]any    `yaml:"grpc-opts"`
+	HTTPOpts    map[string]any    `yaml:"http-opts"`
+	TLS         bool              `yaml:"tls"`
+	SkipCert    bool              `yaml:"skip-cert-verify"`
+	SNI         string            `yaml:"sni"`
+	ServerName  string            `yaml:"servername"`
 	Flow        string            `yaml:"flow"`
+	Security    string            `yaml:"security"`
+	Fingerprint string            `yaml:"client-fingerprint"`
+	ALPN        []string          `yaml:"alpn"`
 	RealityOpts map[string]string `yaml:"reality-opts"`
+	Obfs        string            `yaml:"obfs"`
+	ObfsPass    string            `yaml:"obfs-password"`
+	Up          int               `yaml:"up"`
+	Down        int               `yaml:"down"`
+	UpMbps      int               `yaml:"upmbps"`
+	DownMbps    int               `yaml:"downmbps"`
 }
 
 func parseClashProxies(nodes []yaml.Node) []*models.Server {
@@ -165,16 +186,26 @@ func parseClashProxies(nodes []yaml.Node) []*models.Server {
 		}
 
 		node := Node{
-			Name:     cp.Name,
-			Server:   cp.Server,
-			Port:     cp.Port,
-			Password: cp.Password,
-			UUID:     cp.UUID,
-			AlterID:  cp.AlterID,
-			Network:  cp.Network,
-			Path:     cp.WSPath,
-			TLS:      cp.TLS,
-			SkipCert: cp.SkipCert,
+			Name:         cp.Name,
+			Server:       cp.Server,
+			Port:         cp.Port,
+			Password:     cp.Password,
+			UUID:         cp.UUID,
+			AlterID:      cp.AlterID,
+			Network:      cp.Network,
+			Path:         firstNonEmpty(cp.WSPath, stringFromMap(cp.WSOpts, "path")),
+			Host:         firstNonEmpty(cp.ServerName, cp.SNI, headerHost(cp.WSOpts)),
+			ServiceName:  stringFromMap(cp.GrpcOpts, "grpc-service-name"),
+			Mode:         stringFromMap(cp.GrpcOpts, "grpc-mode"),
+			Security:     cp.Security,
+			Fingerprint:  cp.Fingerprint,
+			ALPN:         cp.ALPN,
+			Obfs:         cp.Obfs,
+			ObfsPassword: cp.ObfsPass,
+			UpMbps:       firstNonZero(cp.UpMbps, cp.Up),
+			DownMbps:     firstNonZero(cp.DownMbps, cp.Down),
+			TLS:          cp.TLS || cp.Security == "tls" || cp.Security == "reality",
+			SkipCert:     cp.SkipCert,
 		}
 
 		switch cp.Type {
@@ -192,18 +223,14 @@ func parseClashProxies(nodes []yaml.Node) []*models.Server {
 		case "vmess":
 			node.Type = "vmess"
 			node.UUID = cp.UUID
+			node.Password = cp.UUID
 			node.AlterID = cp.AlterID
 			node.Method = cp.Cipher
 		case "vless":
 			node.Type = "vless"
 			node.Password = cp.UUID
 			node.UUID = cp.UUID
-			node.Network = cp.Network
-			node.Path = cp.WSPath
 			node.Flow = cp.Flow
-			node.Host = cp.ServerName
-			if node.Host == "" { node.Host = cp.SNI }
-			node.TLS = cp.TLS
 			if cp.RealityOpts != nil {
 				node.RealityPubKey = cp.RealityOpts["public-key"]
 				node.RealityShortID = cp.RealityOpts["short-id"]
@@ -211,13 +238,10 @@ func parseClashProxies(nodes []yaml.Node) []*models.Server {
 		case "trojan":
 			node.Type = "trojan"
 			node.Password = cp.Password
-			if node.Host == "" {
-				node.Host = cp.ServerName
-			}
 		case "anytls":
 			node.Type = "anytls"
 			node.Password = cp.Password
-		case "hysteria2":
+		case "hysteria2", "hy2":
 			node.Type = "hysteria2"
 			node.Password = cp.Password
 		case "http":
@@ -325,17 +349,17 @@ func parseVMessLink(link string) *Node {
 		return nil
 	}
 	var vm struct {
-		Ps   string `json:"ps"`
-		Add  string `json:"add"`
-		Port int    `json:"port,omitempty"`
+		Ps      string `json:"ps"`
+		Add     string `json:"add"`
+		Port    int    `json:"port,omitempty"`
 		PortStr string `json:"port"`
-		ID   string `json:"id"`
-		Aid  int    `json:"aid,omitempty"`
-		AidStr string `json:"aid"`
-		Net  string `json:"net"`
-		Path string `json:"path"`
-		Host string `json:"host"`
-		TLS  string `json:"tls"`
+		ID      string `json:"id"`
+		Aid     int    `json:"aid,omitempty"`
+		AidStr  string `json:"aid"`
+		Net     string `json:"net"`
+		Path    string `json:"path"`
+		Host    string `json:"host"`
+		TLS     string `json:"tls"`
 	}
 	if err := json.Unmarshal([]byte(decoded), &vm); err != nil {
 		return nil
@@ -352,8 +376,8 @@ func parseVMessLink(link string) *Node {
 
 	return &Node{
 		Type: "vmess", Name: or(vm.Ps, "VMess-"+vm.Add),
-		Server: vm.Add, Port: port, UUID: vm.ID, AlterID: aid,
-		Network: vm.Net, Path: vm.Path, Host: vm.Host, TLS: tls,
+		Server: vm.Add, Port: port, UUID: vm.ID, Password: vm.ID, AlterID: aid,
+		Network: vm.Net, Path: vm.Path, Host: vm.Host, TLS: tls, Security: vm.TLS,
 	}
 }
 
@@ -370,11 +394,15 @@ func parseVLESSLink(link string) *Node {
 	name := u.Fragment
 
 	params := u.Query()
+	security := params.Get("security")
 	return &Node{
 		Type: "vless", Name: or(name, "VLESS-"+host),
-		Server: host, Port: port, UUID: uuid,
+		Server: host, Port: port, UUID: uuid, Password: uuid,
 		Network: params.Get("type"), Path: params.Get("path"),
-		Host: params.Get("host"), TLS: params.Get("security") == "tls",
+		Host: firstNonEmpty(params.Get("sni"), params.Get("host")), TLS: security == "tls" || security == "reality",
+		Security: security, Flow: params.Get("flow"), Fingerprint: params.Get("fp"),
+		ServiceName: params.Get("serviceName"), Mode: params.Get("mode"),
+		RealityPubKey: params.Get("pbk"), RealityShortID: params.Get("sid"),
 	}
 }
 
@@ -390,9 +418,13 @@ func parseTrojanLink(link string) *Node {
 	port := portFromStr(u.Port())
 	name := u.Fragment
 
+	params := u.Query()
 	return &Node{
 		Type: "trojan", Name: or(name, "Trojan-"+host),
 		Server: host, Port: port, Password: password,
+		Network: params.Get("type"), Path: params.Get("path"),
+		Host:     firstNonEmpty(params.Get("sni"), params.Get("host")),
+		Security: params.Get("security"), ServiceName: params.Get("serviceName"), Mode: params.Get("mode"),
 		TLS: true,
 	}
 }
@@ -452,6 +484,58 @@ func splitHostPort(s string) (string, int) {
 	return s, 443
 }
 
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if strings.TrimSpace(v) != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+func firstNonZero(values ...int) int {
+	for _, v := range values {
+		if v != 0 {
+			return v
+		}
+	}
+	return 0
+}
+
+func stringFromMap(m map[string]any, key string) string {
+	if m == nil {
+		return ""
+	}
+	v, ok := m[key]
+	if !ok {
+		return ""
+	}
+	switch x := v.(type) {
+	case string:
+		return x
+	case []any:
+		if len(x) > 0 {
+			if s, ok := x[0].(string); ok {
+				return s
+			}
+		}
+	}
+	return fmt.Sprintf("%v", v)
+}
+
+func headerHost(wsOpts map[string]any) string {
+	headers, ok := wsOpts["headers"].(map[string]any)
+	if !ok {
+		return ""
+	}
+	for _, k := range []string{"Host", "host"} {
+		if v, ok := headers[k]; ok {
+			return fmt.Sprintf("%v", v)
+		}
+	}
+	return ""
+}
+
 func portFromStr(s string) int {
 	if s == "" {
 		return 443
@@ -480,22 +564,32 @@ func or(a, b string) string {
 func nodeToServer(n Node) *models.Server {
 	now := time.Now()
 	return &models.Server{
-		Name:      n.Name,
-		Protocol:  n.Type,
-		Host:      n.Server,
-		Port:      n.Port,
-		User:      n.User,
-		Password:  n.Password,
-		Method:    n.Flow,
-		Network:   n.Network,
-		Path:      n.Path,
-		HostHeader: n.Host,
-		TLS:       n.TLS,
-		SkipCert:  n.SkipCert,
+		Name:           n.Name,
+		Protocol:       n.Type,
+		Host:           n.Server,
+		Port:           n.Port,
+		User:           n.User,
+		Password:       n.Password,
+		Method:         n.Method,
+		Flow:           n.Flow,
+		Security:       n.Security,
+		Fingerprint:    n.Fingerprint,
+		ALPN:           n.ALPN,
+		Network:        n.Network,
+		Path:           n.Path,
+		HostHeader:     n.Host,
+		ServiceName:    n.ServiceName,
+		Mode:           n.Mode,
+		Obfs:           n.Obfs,
+		ObfsPassword:   n.ObfsPassword,
+		UpMbps:         n.UpMbps,
+		DownMbps:       n.DownMbps,
+		TLS:            n.TLS,
+		SkipCert:       n.SkipCert,
 		RealityPubKey:  n.RealityPubKey,
 		RealityShortID: n.RealityShortID,
-		CreatedAt: now,
-		UpdatedAt: now,
+		CreatedAt:      now,
+		UpdatedAt:      now,
 	}
 }
 
@@ -507,4 +601,9 @@ func nodesToServers(nodes []Node) []*models.Server {
 	return servers
 }
 
-func orString(a, b string) string { if a != "" { return a }; return b }
+func orString(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}

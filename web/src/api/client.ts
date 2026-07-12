@@ -1,4 +1,4 @@
-import { Server, ProxyConfig, ProxyStatus } from '../types'
+import { Server, ProxyConfig, ProxyStatus, SubscriptionConfig, SubscriptionImportResult, Subscription, TrafficSample, DecisionTrace, NodeHealthSnapshot, ConnectionRecord, RouteRuleGroup, SpeedTestResult, LogFileInfo, LogPayload } from '../types'
 
 const BASE = '/api'
 
@@ -23,10 +23,22 @@ function authHeaders(): Record<string, string> {
   return headers
 }
 
-async function request<T>(url: string, options?: RequestInit): Promise<T> {
+async function request<T>(url: string, options?: RequestInit & { timeoutMs?: number }): Promise<T> {
   const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 30000)
-  const res = await fetch(`${BASE}${url}`, { headers: authHeaders(), signal: controller.signal, ...options }).finally(() => clearTimeout(timeout))
+  const timeoutMs = options?.timeoutMs ?? 30000
+  const { timeoutMs: _timeoutMs, ...fetchOptions } = options ?? {}
+  const timeout = setTimeout(() => controller.abort(), timeoutMs)
+  let res: Response
+  try {
+    res = await fetch(`${BASE}${url}`, { headers: authHeaders(), signal: controller.signal, ...fetchOptions })
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error(`请求超时（${Math.round(timeoutMs / 1000)}秒）。请查看后端日志确认导入进度。`)
+    }
+    throw err
+  } finally {
+    clearTimeout(timeout)
+  }
   if (res.status === 401) {
     clearToken()
     window.location.reload()
@@ -105,15 +117,21 @@ export const systemApi = {
 
 export const subApi = {
   list: () => request<import('../types').Subscription[]>('/subscriptions'),
-  importSub: (url: string, raw: string, name?: string) =>
-    request<{ ok: boolean; total: number; imported: number; updated: number; subId: string }>('/subscription/import', {
+  importSub: (url: string, raw: string) =>
+    request<SubscriptionImportResult>('/subscription/import', {
       method: 'POST',
-      body: JSON.stringify({ url, raw, name }),
+      body: JSON.stringify({ url, raw }),
+      timeoutMs: 120000,
     }),
+  updateSub: (id: string, patch: { name?: string; refreshInterval?: number; enabled?: boolean } | string) =>
+    request<Subscription>(`/subscriptions/${id}`, { method: 'PUT', body: JSON.stringify(typeof patch === 'string' ? { name: patch } : patch) }),
+  getConfig: () => request<SubscriptionConfig>('/subscription/config'),
+  updateConfig: (cfg: SubscriptionConfig) =>
+    request<SubscriptionConfig>('/subscription/config', { method: 'PUT', body: JSON.stringify(cfg) }),
   deleteSub: (id: string, removeNodes: boolean) =>
     request<{ ok: boolean }>(`/subscriptions/${id}`, { method: 'DELETE', body: JSON.stringify({ removeNodes }) }),
   refreshSub: (id: string) =>
-    request<{ ok: boolean; imported: number; updated: number; total: number }>(`/subscriptions/${id}/refresh`, { method: 'POST' }),
+    request<SubscriptionImportResult>(`/subscriptions/${id}/refresh`, { method: 'POST', timeoutMs: 120000 }),
 }
 
 
@@ -128,6 +146,7 @@ export const serversApi = {
     request<Server>(`/servers/${id}`, { method: 'PUT', body: JSON.stringify(s) }),
   delete: (id: string) => request<{ ok: boolean }>(`/servers/${id}`, { method: 'DELETE' }),
   test: (id: string) => request<{ success: boolean; error?: string }>(`/servers/${id}/test`, { method: 'POST' }),
+  rename: (id: string, name: string) => request<Server>(`/servers/${id}/name`, { method: 'PATCH', body: JSON.stringify({ name }) }),
 }
 
 // --- Proxies ---
@@ -143,4 +162,32 @@ export const proxiesApi = {
   start: (id: string) => request<{ ok: boolean; status: ProxyStatus }>(`/proxies/${id}/start`, { method: 'POST' }),
   stop: (id: string) => request<{ ok: boolean }>(`/proxies/${id}/stop`, { method: 'POST' }),
   status: (id: string) => request<ProxyStatus>(`/proxies/${id}/status`),
+}
+
+// --- Runtime diagnostics ---
+
+export const runtimeApi = {
+  connections: () => request<ConnectionRecord[]>('/connections'),
+  trafficSamples: () => request<TrafficSample[]>('/traffic/samples'),
+  routeTraces: () => request<DecisionTrace[]>('/routes/traces'),
+  routeTrace: (id: string) => request<DecisionTrace>(`/routes/traces/${id}`),
+  routeHealth: (domain?: string) => request<NodeHealthSnapshot[]>(`/routes/health${domain ? `?domain=${encodeURIComponent(domain)}` : ''}`),
+  connectionsScoped: (scope: 'active'|'all') => request<ConnectionRecord[]>(`/connections?scope=${scope}`),
+}
+
+export const speedApi = {
+  one: (id: string) => request<SpeedTestResult>(`/speed/${id}`),
+  all: () => request<SpeedTestResult[]>('/speed/all', { method: 'POST', timeoutMs: 120000 }),
+}
+
+export const routeRulesApi = {
+  list: () => request<RouteRuleGroup[]>('/routes/rules'),
+  create: (rule: Partial<RouteRuleGroup>) => request<RouteRuleGroup>('/routes/rules', { method: 'POST', body: JSON.stringify(rule) }),
+  update: (id: string, rule: Partial<RouteRuleGroup>) => request<RouteRuleGroup>(`/routes/rules/${id}`, { method: 'PUT', body: JSON.stringify(rule) }),
+  delete: (id: string) => request<{ok:boolean}>(`/routes/rules/${id}`, { method: 'DELETE' }),
+}
+
+export const logsApi = {
+  list: () => request<LogFileInfo[]>('/logs'),
+  get: (name: string, tail = 300) => request<LogPayload>(`/logs/${encodeURIComponent(name)}?tail=${tail}`),
 }

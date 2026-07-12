@@ -3,27 +3,28 @@
 BINARY=pp-proxy
 VERSION=1.0.0
 LDFLAGS=-ldflags "-X main.version=$(VERSION)"
+GO_TAGS?=with_utls,with_grpc,with_quic
 
 dev:
 	@echo "Starting backend on :8080..."
-	go run . &
+	go run -tags "$(GO_TAGS)" . &
 	@echo "Starting frontend on :5173..."
 	cd web && npm run dev
 
 build:
 	cd web && npm run build
-	go build $(LDFLAGS) -o $(BINARY) .
+	go build -tags "$(GO_TAGS)" $(LDFLAGS) -o $(BINARY) .
 
 # === Release builds ===
 
 release: clean
 	cd web && npm run build
 	@mkdir -p dist
-	GOOS=darwin  GOARCH=amd64 go build $(LDFLAGS) -o dist/$(BINARY)-$(VERSION)-darwin-amd64 .
-	GOOS=darwin  GOARCH=arm64 go build $(LDFLAGS) -o dist/$(BINARY)-$(VERSION)-darwin-arm64 .
-	GOOS=linux   GOARCH=amd64 go build $(LDFLAGS) -o dist/$(BINARY)-$(VERSION)-linux-amd64 .
-	GOOS=linux   GOARCH=arm64 go build $(LDFLAGS) -o dist/$(BINARY)-$(VERSION)-linux-arm64 .
-	GOOS=windows GOARCH=amd64 go build $(LDFLAGS) -o dist/$(BINARY)-$(VERSION)-windows-amd64.exe .
+	GOOS=darwin  GOARCH=amd64 go build -tags "$(GO_TAGS)" $(LDFLAGS) -o dist/$(BINARY)-$(VERSION)-darwin-amd64 .
+	GOOS=darwin  GOARCH=arm64 go build -tags "$(GO_TAGS)" $(LDFLAGS) -o dist/$(BINARY)-$(VERSION)-darwin-arm64 .
+	GOOS=linux   GOARCH=amd64 go build -tags "$(GO_TAGS)" $(LDFLAGS) -o dist/$(BINARY)-$(VERSION)-linux-amd64 .
+	GOOS=linux   GOARCH=arm64 go build -tags "$(GO_TAGS)" $(LDFLAGS) -o dist/$(BINARY)-$(VERSION)-linux-arm64 .
+	GOOS=windows GOARCH=amd64 go build -tags "$(GO_TAGS)" $(LDFLAGS) -o dist/$(BINARY)-$(VERSION)-windows-amd64.exe .
 	@echo "✓ Release binaries built in dist/"
 
 # === macOS .app bundle ===
@@ -86,7 +87,7 @@ linux-pkg: build
 windows-pkg:
 	cd web && npm run build
 	@mkdir -p dist
-	GOOS=windows GOARCH=amd64 go build -ldflags "-H windowsgui -X main.version=$(VERSION)" -o dist/$(BINARY)-$(VERSION)-windows-amd64.exe .
+	GOOS=windows GOARCH=amd64 go build -tags "$(GO_TAGS)" -ldflags "-H windowsgui -X main.version=$(VERSION)" -o dist/$(BINARY)-$(VERSION)-windows-amd64.exe .
 	@echo "✓ Windows binary (no console): dist/$(BINARY)-$(VERSION)-windows-amd64.exe"
 
 clean:

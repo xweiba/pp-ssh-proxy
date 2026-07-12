@@ -5,6 +5,7 @@ import Nodes from './pages/Nodes'
 import Subscriptions from './pages/Subscriptions'
 import Connections from './pages/Connections'
 import Rules from './pages/Rules'
+import Logs from './pages/Logs'
 import Settings from './pages/Settings'
 import ServerEditor from './pages/ServerEditor'
 import ProxyEditor from './pages/ProxyEditor'
@@ -52,8 +53,9 @@ function App() {
         if (pageState.subPage === 'proxy-editor') return <ProxyEditor proxyId={pageState.editId} onNavigate={navigate} />
         return <Nodes onNavigate={navigate} />
       case 'subscriptions': return <Subscriptions />
-      case 'connections': return <Connections />
+      case 'connections': return <Connections onNavigate={navigate} />
       case 'rules': return <Rules onNavigate={navigate} />
+      case 'logs': return <Logs />
       case 'settings': return <Settings onNavigate={navigate} onLogout={handleLogout} />
       default: return <Overview onNavigate={navigate} />
     }

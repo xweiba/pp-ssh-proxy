@@ -111,7 +111,7 @@ export default function Settings({ onLogout }: SettingsProps) {
           </div>
           {pwMsg && <div className={`p-3 rounded-xl text-sm font-medium ${pwMsg.ok?'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20':'bg-red-500/10 text-red-400 border border-red-500/20'}`}>{pwMsg.text}</div>}
           <button onClick={handleChangePassword} disabled={pwSaving||!oldPass||!newPass} className="px-4 py-2.5 bg-slate-800 text-white rounded-xl text-sm font-medium hover:bg-slate-700 border border-slate-700 transition-colors disabled:opacity-40">{pwSaving?'保存中...':'更新密码'}</button>
-          <div className="pt-2 border-t border-slate-800"><p className="text-[11px] text-slate-600 leading-relaxed">忘记密码？删除 <code className="text-slate-400 bg-slate-700/50 px-1.5 py-0.5 rounded font-mono">~/.ssh-proxy/password</code> 文件，重启服务后密码恢复为默认 <code className="text-slate-400 bg-slate-700/50 px-1.5 py-0.5 rounded font-mono">admin</code></p></div>
+          <div className="pt-2 border-t border-slate-800"><p className="text-[11px] text-slate-600 leading-relaxed">忘记密码？删除 <code className="text-slate-400 bg-slate-700/50 px-1.5 py-0.5 rounded font-mono">~/.pp-proxy/password</code> 文件，重启服务后密码恢复为默认 <code className="text-slate-400 bg-slate-700/50 px-1.5 py-0.5 rounded font-mono">admin</code></p></div>
         </div>
 
         {/* Web UI port */}
@@ -167,7 +167,7 @@ export default function Settings({ onLogout }: SettingsProps) {
 
         <div className="space-y-3 text-sm text-slate-500">
           <div className="flex justify-between"><span>版本</span><span className="text-slate-300 font-mono">1.0.0</span></div>
-          <div className="flex justify-between"><span>配置目录</span><code className="text-slate-300 text-xs">~/.ssh-proxy/</code></div>
+          <div className="flex justify-between"><span>配置目录</span><code className="text-slate-300 text-xs">~/.pp-proxy/</code></div>
         </div>
       </div>
     </div>

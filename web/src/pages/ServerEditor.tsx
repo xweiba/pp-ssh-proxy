@@ -11,6 +11,9 @@ const PROTOCOLS = [
   { value: 'ss', label: 'Shadowsocks' },
   { value: 'vmess', label: 'VMess' },
   { value: 'trojan', label: 'Trojan' },
+  { value: 'vless', label: 'VLESS' },
+  { value: 'hysteria2', label: 'Hysteria2' },
+  { value: 'anytls', label: 'AnyTLS' },
   { value: 'http', label: 'HTTP Proxy' },
   { value: 'socks5', label: 'SOCKS5 Proxy' },
 ]
@@ -60,7 +63,7 @@ export default function ServerEditor({ serverId, onNavigate }: Props) {
   const handlePasteParse = async () => {
     if (!pasteRaw.trim()) return; setPasteMsg(null)
     try {
-      const r = await subApi.importSub('', pasteRaw, '')
+      const r = await subApi.importSub('', pasteRaw)
       setPasteMsg(`解析成功: ${r.total} 个节点已导入`)
       setPasteRaw('')
       refetch()

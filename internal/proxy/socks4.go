@@ -9,39 +9,39 @@ import (
 )
 
 const (
-	socks4Version  = 0x04
-	socks4CmdConnect = 0x01
-	socks4ReplyGranted = 0x5A
+	socks4Version       = 0x04
+	socks4CmdConnect    = 0x01
+	socks4ReplyGranted  = 0x5A
 	socks4ReplyRejected = 0x5B
 	socks4ReplyNoIdent  = 0x5C
 	socks4ReplyBadID    = 0x5D
 )
 
-func handleSOCKS4(conn net.Conn, dialer Dialer) (in, out int64, trackerID string) {
+func handleSOCKS4(conn net.Conn, dialer Dialer, onBytes byteUpdateFunc) (trackerID string) {
 	targetAddr, err := socks4ReadRequest(conn)
 	if err != nil {
-
-	// Track this connection
-	trackerID = GetTracker().Begin(targetAddr, "proxy", "SSH Proxy", true)
 		log.Printf("[socks4] request error: %v", err)
-		return in, out, trackerID
+		return trackerID
 	}
 
-	// SOCKS4a: if the IP starts with 0.0.0.x (x != 0), it's a domain name
-	remote, err := dialer.Dial("tcp", targetAddr)
+	// SOCKS4a: if the IP starts with 0.0.0.x (x != 0), it's a domain name.
+	trackerID = beginTrackedConnection(targetAddr)
+	remote, err := dialWithSession(dialer, trackerID, "tcp", targetAddr)
+	syncRouteTrace(dialer, trackerID)
 	if err != nil {
-		log.Printf("[socks4] dial %s error: %v", targetAddr, err)
+		log.Printf("[socks4] session=%s dial %s error: %v", trackerID, targetAddr, err)
 		socks4SendReply(conn, socks4ReplyRejected, "0.0.0.0:0")
-		return in, out, trackerID
+		return trackerID
 	}
 	defer remote.Close()
 
 	if err := socks4SendReply(conn, socks4ReplyGranted, "0.0.0.0:0"); err != nil {
-		return in, out, trackerID
+		return trackerID
 	}
 
 	log.Printf("[socks4] tunnel: %s -> %s", conn.RemoteAddr(), targetAddr)
-	in, out = relay(conn, remote); return in, out, trackerID
+	relayTracked(conn, remote, trackerID, onBytes)
+	return trackerID
 }
 
 func socks4ReadRequest(conn net.Conn) (string, error) {
@@ -115,8 +115,8 @@ func socks4SendReply(conn net.Conn, code byte, bindAddr string) error {
 	}
 
 	reply := make([]byte, 8)
-	reply[0] = 0x00       // VN (0 in reply)
-	reply[1] = code       // CD
+	reply[0] = 0x00 // VN (0 in reply)
+	reply[1] = code // CD
 	binary.BigEndian.PutUint16(reply[2:4], uint16(port))
 	copy(reply[4:8], ip4)
 

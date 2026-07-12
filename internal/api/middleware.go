@@ -1,8 +1,9 @@
 package api
 
 import (
-	"log"
 	"time"
+
+	"ssh-proxy/internal/logger"
 
 	"github.com/gin-gonic/gin"
 )
@@ -35,6 +36,6 @@ func LoggerMiddleware() gin.HandlerFunc {
 		status := c.Writer.Status()
 		method := c.Request.Method
 
-		log.Printf("[api] %s %s %d %v", method, path, status, latency)
+		logger.App().Printf("[api] %s %s %d %v", method, path, status, latency)
 	}
 }

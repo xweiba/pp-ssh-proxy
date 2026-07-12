@@ -10,7 +10,13 @@ import (
 
 // HandleGetConnections returns all active + recent connections.
 func HandleGetConnections(c *gin.Context) {
-	conns := proxy.GetTracker().All()
+	scope := c.DefaultQuery("scope", "all")
+	var conns []proxy.ConnectionRecord
+	if scope == "active" {
+		conns = proxy.GetTracker().Active()
+	} else {
+		conns = proxy.GetTracker().All()
+	}
 	if conns == nil {
 		conns = []proxy.ConnectionRecord{}
 	}
@@ -26,4 +32,13 @@ func HandleGetConnection(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, rec)
+}
+
+// HandleTrafficSamples returns recent aggregate traffic samples for charts.
+func HandleTrafficSamples(c *gin.Context) {
+	samples := proxy.GetTracker().TrafficSamples()
+	if samples == nil {
+		samples = []proxy.TrafficSample{}
+	}
+	c.JSON(http.StatusOK, samples)
 }

@@ -10,10 +10,10 @@ interface LayoutProps {
 
 export default function Layout({ currentPage, onNavigate, children }: LayoutProps) {
   return (
-    <div className="flex h-screen overflow-hidden">
+    <div className="flex h-screen overflow-hidden bg-transparent">
       <Sidebar currentPage={currentPage} onNavigate={onNavigate} />
       <main className="flex-1 ml-64 overflow-y-auto">
-        <div className="p-8 max-w-6xl mx-auto">
+        <div className="p-8 max-w-7xl mx-auto">
           {children}
         </div>
       </main>

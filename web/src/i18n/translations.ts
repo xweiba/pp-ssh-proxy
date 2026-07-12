@@ -123,7 +123,7 @@ export const t: Record<Lang, Record<string, string>> = {
     'settings.newPass': '新密码',
     'settings.updatePass': '更新密码',
     'settings.saving': '保存中...',
-    'settings.passwordReset': '忘记密码？删除 ~/.ssh-proxy/password 文件，重启服务后密码恢复为默认 admin。',
+    'settings.passwordReset': '忘记密码？删除 ~/.pp-proxy/password 文件，重启服务后密码恢复为默认 admin。',
     'settings.autoStart': '开机自启',
     'settings.autoStartDesc': '系统启动时自动运行',
     'settings.autoStartCheck': '检查中...',
@@ -159,7 +159,7 @@ export const t: Record<Lang, Record<string, string>> = {
     'login.button': '登录',
     'login.loggingIn': '登录中...',
     'login.defaultPass': '默认密码: admin',
-    'login.resetHint': '忘记密码？删除 ~/.ssh-proxy/password 恢复默认',
+    'login.resetHint': '忘记密码？删除 ~/.pp-proxy/password 恢复默认',
 
     // Status
     'status.connected': '已连接',
@@ -320,7 +320,7 @@ export const t: Record<Lang, Record<string, string>> = {
     'settings.newPass': 'New Password',
     'settings.updatePass': 'Update Password',
     'settings.saving': 'Saving...',
-    'settings.passwordReset': 'Forgot password? Delete ~/.ssh-proxy/password file and restart to reset to admin.',
+    'settings.passwordReset': 'Forgot password? Delete ~/.pp-proxy/password file and restart to reset to admin.',
     'settings.autoStart': 'Auto-start on Boot',
     'settings.autoStartDesc': 'Auto-start when system boots',
     'settings.autoStartCheck': 'Checking...',
@@ -355,7 +355,7 @@ export const t: Record<Lang, Record<string, string>> = {
     'login.button': 'Login',
     'login.loggingIn': 'Logging in...',
     'login.defaultPass': 'Default password: admin',
-    'login.resetHint': 'Forgot password? Delete ~/.ssh-proxy/password to reset',
+    'login.resetHint': 'Forgot password? Delete ~/.pp-proxy/password to reset',
 
     'status.connected': 'Connected',
     'status.stopped': 'Stopped',

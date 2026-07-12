@@ -8,13 +8,18 @@ import (
 	"path/filepath"
 	"time"
 
+	"ssh-proxy/internal/config"
+
 	"github.com/gin-gonic/gin"
 )
 
 // HandleResetConfig deletes all config files and restarts the service.
 func HandleResetConfig(c *gin.Context) {
-	home, _ := os.UserHomeDir()
-	dir := filepath.Join(home, ".ssh-proxy")
+	dir, err := config.Dir()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
 
 	files := []string{"config.json", "password", "subscriptions.json", "routes.json"}
 	var removed []string

@@ -1,7 +1,6 @@
 package proxy
 
 import (
-	"ssh-proxy/internal/router"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -10,20 +9,20 @@ import (
 )
 
 const (
-	socks5Version = 0x05
-	socks5AuthNone = 0x00
-	socks5AuthUserPass = 0x02
-	socks5AuthNoAcceptable = 0xFF
-	socks5CmdConnect = 0x01
-	socks5AtypIPv4 = 0x01
-	socks5AtypDomain = 0x03
-	socks5AtypIPv6 = 0x04
-	socks5RepSuccess = 0x00
-	socks5RepGeneralFail = 0x01
+	socks5Version            = 0x05
+	socks5AuthNone           = 0x00
+	socks5AuthUserPass       = 0x02
+	socks5AuthNoAcceptable   = 0xFF
+	socks5CmdConnect         = 0x01
+	socks5AtypIPv4           = 0x01
+	socks5AtypDomain         = 0x03
+	socks5AtypIPv6           = 0x04
+	socks5RepSuccess         = 0x00
+	socks5RepGeneralFail     = 0x01
 	socks5RepCmdNotSupported = 0x07
 )
 
-func handleSOCKS5(conn net.Conn, dialer Dialer, auth *Auth) (in, out int64, trackerID string) {
+func handleSOCKS5(conn net.Conn, dialer Dialer, auth *Auth, onBytes byteUpdateFunc) (trackerID string) {
 	// 1. Handshake
 	if err := socks5Handshake(conn, auth); err != nil {
 		log.Printf("[socks5] handshake error: %v", err)
@@ -37,28 +36,16 @@ func handleSOCKS5(conn net.Conn, dialer Dialer, auth *Auth) (in, out int64, trac
 		return
 	}
 
-	// 3. Dial target through Smart Router
-	remote, err := dialer.Dial("tcp", targetAddr)
+	// 3. Create a per-request session before dialing so SmartRouter can tag the full decision chain.
+	trackerID = beginTrackedConnection(targetAddr)
+	remote, err := dialWithSession(dialer, trackerID, "tcp", targetAddr)
+	syncRouteTrace(dialer, trackerID)
 	if err != nil {
-		log.Printf("[socks5] dial %s error: %v", targetAddr, err)
+		log.Printf("[socks5] session=%s dial %s error: %v", trackerID, targetAddr, err)
 		socks5SendReply(conn, socks5RepGeneralFail, "0.0.0.0:0")
 		return
 	}
 	defer remote.Close()
-
-	// Get actual route used
-	nodeID, nodeName := "auto", "智能路由"
-	if nr, ok := dialer.(interface{ GetLastNode() (string, string) }); ok {
-		nodeID, nodeName = nr.GetLastNode()
-	}
-	trackerID = GetTracker().Begin(targetAddr, nodeID, nodeName, true)
-	GetTracker().AddAttempt(trackerID, nodeID, nodeName, 0, true)
-	// Copy route log from Smart Router
-	if rl, ok := dialer.(interface{ GetRouteLog() []router.RouteStep }); ok {
-		for _, step := range rl.GetRouteLog() {
-			GetTracker().AddAttempt(trackerID, step.Node, step.NodeName, 0, step.Success)
-		}
-	}
 
 	// 4. Send success reply
 	if err := socks5SendReply(conn, socks5RepSuccess, "0.0.0.0:0"); err != nil {
@@ -68,7 +55,7 @@ func handleSOCKS5(conn net.Conn, dialer Dialer, auth *Auth) (in, out int64, trac
 	log.Printf("[socks5] tunnel: %s -> %s", conn.RemoteAddr(), targetAddr)
 
 	// 5. Relay
-	in, out = relay(conn, remote)
+	relayTracked(conn, remote, trackerID, onBytes)
 	return
 }
 
